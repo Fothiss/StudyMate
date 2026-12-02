@@ -3,7 +3,9 @@
 from fastapi.testclient import TestClient
 
 NEW_PATHS = {
+    "/tests/{test_id}",
     "/tests/{test_id}/attempts",
+    "/tests/{test_id}/retake",
     "/attempts",
     "/attempts/{attempt_id}",
     "/attempts/{attempt_id}/check",

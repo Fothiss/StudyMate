@@ -153,6 +153,31 @@ export function hasUncheckedOpenAnswers(detail: AttemptDetail): boolean {
 }
 
 /**
+ * Порог, ниже которого открытый ответ считается ошибкой.
+ *
+ * Должен совпадать с `OPEN_MISTAKE_THRESHOLD` на backend: иначе клиент предложит
+ * повторить не те вопросы, которые сервер считает ошибками.
+ */
+export const OPEN_MISTAKE_THRESHOLD = 60;
+
+/**
+ * Вопросы попытки, которые провалены: неверный тестовый ответ или открытый
+ * ответ с оценкой ниже порога.
+ *
+ * Неотвеченный тестовый вопрос уже сохранён как неверный, поэтому попадает в
+ * список. Неоценённый открытый ответ ошибкой не считается — судить не о чем.
+ */
+export function failedQuestionIds(detail: AttemptDetail): string[] {
+  return detail.questions
+    .filter((question) =>
+      question.type === "choice"
+        ? question.is_correct === false
+        : question.llm_score !== null && question.llm_score < OPEN_MISTAKE_THRESHOLD,
+    )
+    .map((question) => question.question_id);
+}
+
+/**
  * Счёт по тестовым вопросам словами. Отдельная функция нужна, чтобы «0 из 0»
  * не выдавался за результат: у теста без тестовых вопросов счёта нет.
  */

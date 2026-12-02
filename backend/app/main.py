@@ -7,7 +7,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import attempts, auth, health, materials, users
+from app.api.routes import attempts, auth, health, materials, tests, users
 from app.core.config import settings
 from app.core.db import init_db
 
@@ -33,6 +33,7 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(materials.router)
+app.include_router(tests.router)
 app.include_router(attempts.tests_router)
 app.include_router(attempts.attempts_router)
 app.include_router(attempts.review_router)

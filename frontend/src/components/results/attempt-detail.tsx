@@ -1,8 +1,10 @@
 import {
   CheckCircle2,
   Loader2,
+  Repeat2,
   RotateCcw,
   Sparkles,
+  Target,
   TriangleAlert,
   XCircle,
 } from "lucide-react";
@@ -11,31 +13,44 @@ import { ScoreRing } from "@/components/practice/score-ring";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { AttemptDetail } from "@/lib/api";
-import { buildBreakdownRows, hasUncheckedOpenAnswers } from "@/lib/attempts";
+import {
+  buildBreakdownRows,
+  failedQuestionIds,
+  hasUncheckedOpenAnswers,
+} from "@/lib/attempts";
 import { formatDate } from "@/lib/format";
 import type { LoadState } from "@/lib/load-state";
 import { cn } from "@/lib/utils";
+
+/** Что именно повторяем: весь тест или только проваленные вопросы. */
+export type RetakeMode = "all" | "mistakes";
 
 type AttemptDetailViewProps = {
   detail: AttemptDetail;
   checkState: LoadState;
   checkError: string | null;
   onCheck: () => void;
+  onRetake: (mode: RetakeMode) => void;
+  /** Идёт подготовка повторения: кнопки блокируются. */
+  retaking: RetakeMode | null;
 };
 
 /**
  * Разбор сохранённой попытки: вопросы, данные ответы, правильные варианты,
- * эталоны и сохранённые оценки. Проверку открытых запускает страница, поэтому
- * компонент только показывает её состояние.
+ * эталоны и сохранённые оценки. Проверку открытых и повторение запускает
+ * страница, поэтому компонент только показывает их состояние.
  */
 export function AttemptDetailView({
   detail,
   checkState,
   checkError,
   onCheck,
+  onRetake,
+  retaking,
 }: AttemptDetailViewProps) {
   const rows = buildBreakdownRows(detail);
   const unchecked = hasUncheckedOpenAnswers(detail);
+  const failed = failedQuestionIds(detail);
 
   return (
     <div className="space-y-4">
@@ -62,6 +77,37 @@ export function AttemptDetailView({
                 : "тестовых вопросов в этом тесте не было"}
               {detail.status === "checked" && " · открытые ответы проверены"}
             </p>
+
+            <div className="flex flex-wrap justify-center gap-2 pt-1 sm:justify-start">
+              <Button
+                size="sm"
+                onClick={() => onRetake("all")}
+                disabled={retaking !== null}
+              >
+                {retaking === "all" ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                ) : (
+                  <Repeat2 className="size-4" aria-hidden />
+                )}
+                Пройти снова
+              </Button>
+
+              {failed.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onRetake("mistakes")}
+                  disabled={retaking !== null}
+                >
+                  {retaking === "mistakes" ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Target className="size-4" aria-hidden />
+                  )}
+                  Только ошибки ({failed.length})
+                </Button>
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>

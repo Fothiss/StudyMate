@@ -1,7 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { AttemptDetailView } from "@/components/results/attempt-detail";
+import {
+  AttemptDetailView,
+  type RetakeMode,
+} from "@/components/results/attempt-detail";
 import type { AttemptDetail, AttemptQuestion } from "@/lib/api";
 
 function question(overrides: Partial<AttemptQuestion> = {}): AttemptQuestion {
@@ -37,13 +40,15 @@ function detail(questions: AttemptQuestion[]): AttemptDetail {
   };
 }
 
-function render(attempt: AttemptDetail): string {
+function render(attempt: AttemptDetail, retaking: RetakeMode | null = null): string {
   return renderToStaticMarkup(
     <AttemptDetailView
       detail={attempt}
       checkState="ready"
       checkError={null}
       onCheck={() => {}}
+      onRetake={() => {}}
+      retaking={retaking}
     />,
   );
 }
@@ -93,5 +98,19 @@ describe("AttemptDetailView", () => {
     expect(markup).toContain("80 / 100");
     expect(markup).toContain("Смысл передан верно");
     expect(markup).not.toContain("Проверить открытые");
+  });
+
+  it("предлагает пройти тест снова и только ошибки", () => {
+    const markup = render(detail([question({ is_correct: false })]));
+
+    expect(markup).toContain("Пройти снова");
+    expect(markup).toContain("Только ошибки (1)");
+  });
+
+  it("не предлагает повтор ошибок, когда ошибок нет", () => {
+    const markup = render(detail([question({ is_correct: true })]));
+
+    expect(markup).toContain("Пройти снова");
+    expect(markup).not.toContain("Только ошибки");
   });
 });

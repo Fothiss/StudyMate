@@ -309,6 +309,23 @@ export async function generateQuiz(
   });
 }
 
+/** Читает сохранённый тест: новая генерация не запускается. */
+export async function fetchTest(testId: string): Promise<GeneratedTest> {
+  return request<GeneratedTest>(`/tests/${testId}`);
+}
+
+/** Создаёт тест из подмножества вопросов сохранённого теста. */
+export async function retakeTest(
+  testId: string,
+  questionIds: string[],
+): Promise<GeneratedTest> {
+  return request<GeneratedTest>(`/tests/${testId}/retake`, {
+    method: "POST",
+    body: JSON.stringify({ question_ids: questionIds }),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 /** Сдаёт сохранённый тест: результат по тестовым вопросам приходит сразу. */
 export async function submitAttempt(
   testId: string,

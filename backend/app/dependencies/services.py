@@ -11,6 +11,7 @@ from app.dependencies.repositories import AttemptRepo, MaterialRepo, TestRepo, U
 from app.services.ai import AIService
 from app.services.attempts import AttemptService
 from app.services.materials import MaterialService
+from app.services.tests import TestService
 from app.services.users import AccountService
 
 
@@ -48,3 +49,10 @@ def get_attempt_service(
 
 
 AttemptServiceDep = Annotated[AttemptService, Depends(get_attempt_service)]
+
+
+def get_test_service(tests: TestRepo) -> TestService:
+    return TestService(tests)
+
+
+TestServiceDep = Annotated[TestService, Depends(get_test_service)]
