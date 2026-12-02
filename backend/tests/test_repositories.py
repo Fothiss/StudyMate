@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models.answer import Answer
 from app.models.attempt import Attempt
-from app.models.question import QUESTION_OPEN
+from app.models.question import QUESTION_CHOICE, QUESTION_OPEN
 from app.models.test import Test
 from app.models.user import User
 from app.repositories.attempts import AttemptRepository
@@ -25,6 +25,25 @@ def test_test_repository_reads_only_owned(session: Session) -> None:
     assert repository.get_owned(owner.id, test.id) is not None
     assert repository.get_owned(stranger.id, test.id) is None
     assert [stored.id for stored in repository.list_for_material(material.id)] == [test.id]
+
+
+def test_test_repository_reads_questions_in_order_with_answers(session: Session) -> None:
+    """Одна выборка даёт всё для копирования: вопросы, варианты и эталон."""
+    owner = make_user(session, "owner")
+    material = make_material(session, owner)
+    test = store_test(session, owner, material)
+    repository = TestRepository(session)
+
+    stored = repository.get_owned(owner.id, test.id)
+
+    assert stored is not None
+    assert [question.order_index for question in stored.questions] == [0, 1]
+    assert [question.type for question in stored.questions] == [QUESTION_CHOICE, QUESTION_OPEN]
+    choice = next(question for question in stored.questions if question.type == QUESTION_CHOICE)
+    assert [option.order_index for option in choice.options] == [0, 1, 2]
+    opened = next(question for question in stored.questions if question.type == QUESTION_OPEN)
+    assert opened.rubric is not None
+    assert opened.rubric.reference_answer
 
 
 def test_attempt_repository_starts_empty_and_keeps_owner(session: Session) -> None:

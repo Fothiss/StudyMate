@@ -5,7 +5,9 @@ import {
   buildBreakdownRows,
   buildMistakeRow,
   describeWrongAttempts,
+  failedQuestionIds,
   hasUncheckedOpenAnswers,
+  OPEN_MISTAKE_THRESHOLD,
   summarizeProgress,
 } from "@/lib/attempts";
 
@@ -241,6 +243,66 @@ describe("buildMistakeRow", () => {
     expect(row.reference).toBe("Процесс превращения света в энергию");
     expect(row.given).toBe("Фотосинтез");
     expect(row.wrongAttempts).toBe(2);
+  });
+});
+
+describe("failedQuestionIds", () => {
+  it("берёт неверный тестовый ответ и пропускает верный", () => {
+    const ids = failedQuestionIds(
+      detail([
+        question({ question_id: "wrong", is_correct: false }),
+        question({ question_id: "right", is_correct: true }),
+      ]),
+    );
+
+    expect(ids).toEqual(["wrong"]);
+  });
+
+  it("считает ошибкой открытый ответ ниже порога", () => {
+    const ids = failedQuestionIds(
+      detail([
+        question({
+          question_id: "low",
+          type: "open",
+          options: [],
+          correct_index: null,
+          llm_score: OPEN_MISTAKE_THRESHOLD - 1,
+        }),
+        question({
+          question_id: "boundary",
+          type: "open",
+          options: [],
+          correct_index: null,
+          llm_score: OPEN_MISTAKE_THRESHOLD,
+        }),
+      ]),
+    );
+
+    expect(ids).toEqual(["low"]);
+  });
+
+  it("не считает ошибкой неоценённый открытый ответ", () => {
+    const ids = failedQuestionIds(
+      detail([
+        question({
+          question_id: "pending",
+          type: "open",
+          options: [],
+          correct_index: null,
+          llm_score: null,
+        }),
+      ]),
+    );
+
+    expect(ids).toEqual([]);
+  });
+
+  it("считает неотвеченный тестовый вопрос ошибкой", () => {
+    const ids = failedQuestionIds(
+      detail([question({ question_id: "skipped", is_correct: false })]),
+    );
+
+    expect(ids).toEqual(["skipped"]);
   });
 });
 

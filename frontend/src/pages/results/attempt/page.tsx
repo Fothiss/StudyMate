@@ -2,23 +2,43 @@ import { ArrowLeft, Loader2, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
-import { AttemptDetailView } from "@/components/results/attempt-detail";
+import {
+  AttemptDetailView,
+  type RetakeMode,
+} from "@/components/results/attempt-detail";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   ApiError,
   checkAttempt,
+  describeError,
   describeQuizError,
   fetchAttempt,
+  fetchTest,
+  retakeTest,
   type AttemptDetail,
 } from "@/lib/api";
-import { hasUncheckedOpenAnswers } from "@/lib/attempts";
+import { failedQuestionIds, hasUncheckedOpenAnswers } from "@/lib/attempts";
 import type { LoadState } from "@/lib/load-state";
+import { createDraft, savePractice } from "@/lib/practice-storage";
 
 /** Состояние перехода после сдачи: разбор открывается сразу с проверкой. */
 type SubmittedState = {
   afterSubmit?: boolean;
 };
+
+/** Ошибка подготовки повторения: разбор попытки остаётся на экране. */
+function describeRetakeError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 404) {
+      return "Тест не найден — возможно, он был удалён. Разбор попытки сохранён.";
+    }
+    if (error.status === 422) {
+      return "Не удалось собрать тест из выбранных вопросов";
+    }
+  }
+  return describeError(error);
+}
 
 export default function AttemptPage() {
   const { attemptId = "" } = useParams();
@@ -31,6 +51,9 @@ export default function AttemptPage() {
   const [missing, setMissing] = useState(false);
   const [checkState, setCheckState] = useState<LoadState>("ready");
   const [checkError, setCheckError] = useState<string | null>(null);
+
+  const [retaking, setRetaking] = useState<RetakeMode | null>(null);
+  const [retakeError, setRetakeError] = useState<string | null>(null);
 
   // Проверку после сдачи запускаем один раз: признак живёт в состоянии
   // навигации, а повторный запуск отсекает ref, потому что строгий режим
@@ -105,6 +128,40 @@ export default function AttemptPage() {
     fetchAttempt(attemptId).then(applyDetail).catch(fail);
   }, [attemptId, fail, applyDetail]);
 
+  // Повторение не запрашивает генерацию: тест читается или копируется на
+  // сервере, а черновик практики собирается из того же `TestRead`.
+  const startRetake = useCallback(
+    async (mode: RetakeMode) => {
+      if (detail === null || retaking !== null) {
+        return;
+      }
+
+      setRetaking(mode);
+      setRetakeError(null);
+
+      try {
+        const test =
+          mode === "mistakes"
+            ? await retakeTest(detail.test_id, failedQuestionIds(detail))
+            : await fetchTest(detail.test_id);
+
+        savePractice(
+          createDraft(
+            test,
+            { id: detail.material_id, title: detail.material_title },
+            test.questions.length,
+          ),
+        );
+        navigate("/quiz");
+      } catch (caught) {
+        setRetakeError(describeRetakeError(caught));
+      } finally {
+        setRetaking(null);
+      }
+    },
+    [detail, navigate, retaking],
+  );
+
   return (
     <div className="space-y-4">
       <Link
@@ -157,12 +214,23 @@ export default function AttemptPage() {
       )}
 
       {state === "ready" && detail !== null && (
-        <AttemptDetailView
-          detail={detail}
-          checkState={checkState}
-          checkError={checkError}
-          onCheck={() => void runCheck()}
-        />
+        <>
+          {retakeError && (
+            <p className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              <TriangleAlert className="size-4 shrink-0" aria-hidden />
+              {retakeError}
+            </p>
+          )}
+
+          <AttemptDetailView
+            detail={detail}
+            checkState={checkState}
+            checkError={checkError}
+            onCheck={() => void runCheck()}
+            onRetake={(mode) => void startRetake(mode)}
+            retaking={retaking}
+          />
+        </>
       )}
     </div>
   );

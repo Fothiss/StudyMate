@@ -99,6 +99,19 @@ class TestRead(BaseModel):
     questions: list[QuestionRead] = Field(min_length=1, description="Вопросы теста")
 
 
+class RetakeRequest(BaseModel):
+    """Вопросы сохранённого теста, которые войдут в повторный тест.
+
+    Порядок задаёт исходный тест, поэтому список — это выбор состава, а не
+    порядок прохождения.
+    """
+
+    question_ids: list[str] = Field(
+        min_length=1,
+        description="Идентификаторы вопросов; дубликаты и чужие вопросы отклоняются",
+    )
+
+
 class QuizRequest(BaseModel):
     """Параметры генерации: сколько вопросов каждого типа нужно."""
 
