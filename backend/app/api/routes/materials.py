@@ -1,6 +1,6 @@
 """Загрузка и просмотр учебных материалов."""
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile, status
 
 from app.core.config import settings
 from app.dependencies.security import CurrentUser
@@ -73,6 +73,30 @@ def read_material(
             detail="Material not found",
         )
     return material
+
+
+@router.delete(
+    "/{material_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    summary="Удалить материал",
+)
+def delete_material(
+    material_id: str,
+    service: MaterialServiceDep,
+    current_user: CurrentUser,
+) -> Response:
+    """Удаляет материал, его тесты, попытки и файл на диске.
+
+    Чужой и уже удалённый материал неотличимы от отсутствующего: оба дают
+    `404`. Модель не вызывается.
+    """
+    if not service.delete(current_user, material_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Material not found",
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

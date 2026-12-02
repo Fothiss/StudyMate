@@ -37,6 +37,16 @@ export default function OverviewPage() {
     setMaterials((current) => [material, ...current]);
   }, []);
 
+  // Вместе с материалом каскадом удаляются его попытки, поэтому историю
+  // перечитываем: иначе в ней останутся ссылки на несуществующее.
+  const removeMaterial = useCallback(
+    (materialId: string) => {
+      setMaterials((current) => current.filter((material) => material.id !== materialId));
+      retryAttempts();
+    },
+    [retryAttempts],
+  );
+
   useEffect(() => {
     let cancelled = false;
 
@@ -118,6 +128,7 @@ export default function OverviewPage() {
           errorMessage={materialsError ?? undefined}
           onRetry={retry}
           onUploaded={addMaterial}
+          onDeleted={removeMaterial}
         />
       </div>
 

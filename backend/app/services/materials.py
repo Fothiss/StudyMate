@@ -85,6 +85,27 @@ class MaterialService:
         """Материал пользователя; чужой материал неотличим от отсутствующего."""
         return self._materials.get_owned(user.id, material_id)
 
+    def delete(self, user: User, material_id: str) -> bool:
+        """Удаляет материал вместе со связанными данными и каталогом файла.
+
+        Сначала коммит удаления записи, затем каталог: при сбое удаления файла
+        остаётся осиротевший каталог, а не материал без файла. Ошибку удаления
+        каталога не пробрасываем — запись уже удалена, повторять нечего.
+        """
+        material = self._materials.get_owned(user.id, material_id)
+        if material is None:
+            return False
+
+        try:
+            self._materials.delete(material)
+            self._materials.session.commit()
+        except BaseException:
+            self._materials.session.rollback()
+            raise
+
+        storage.remove_directory(material.id)
+        return True
+
     def generate_quiz(
         self,
         *,

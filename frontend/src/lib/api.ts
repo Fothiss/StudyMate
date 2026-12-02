@@ -294,6 +294,11 @@ export async function uploadMaterial(title: string, file: File): Promise<Materia
   return request<Material>("/materials", { method: "POST", body });
 }
 
+/** Удаляет материал вместе с его тестами, попытками и файлом на диске. */
+export async function deleteMaterial(materialId: string): Promise<void> {
+  await request<void>(`/materials/${materialId}`, { method: "DELETE" });
+}
+
 /** Генерирует тест по материалу. Может занять до минуты: отвечает LLM. */
 export async function generateQuiz(
   materialId: string,

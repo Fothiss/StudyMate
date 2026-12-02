@@ -31,3 +31,11 @@ class MaterialRepository(BaseRepository):
         self._session.add(material)
         self._session.flush()
         return material
+
+    def delete(self, material: Material) -> None:
+        """Помечает материал на удаление.
+
+        Связанные тесты, вопросы и попытки удаляет каскад внешних ключей:
+        репозиторий не обходит дерево вручную.
+        """
+        self._session.delete(material)
