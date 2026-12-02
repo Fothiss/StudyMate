@@ -10,6 +10,7 @@ from app.models.question import QUESTION_CHOICE, QUESTION_OPEN
 from app.models.test import Test
 from app.models.user import User
 from app.repositories.attempts import AttemptRepository
+from app.repositories.materials import MaterialRepository
 from app.repositories.tests import TestRepository
 from app.schemas.quiz_check import AnswerEvaluation
 from tests.helpers import make_material, make_user, question_rows, store_test
@@ -44,6 +45,19 @@ def test_test_repository_reads_questions_in_order_with_answers(session: Session)
     opened = next(question for question in stored.questions if question.type == QUESTION_OPEN)
     assert opened.rubric is not None
     assert opened.rubric.reference_answer
+
+
+def test_material_repository_deletes_only_selected(session: Session) -> None:
+    owner = make_user(session, "owner")
+    first = make_material(session, owner)
+    second = make_material(session, owner)
+    repository = MaterialRepository(session)
+
+    repository.delete(first)
+    session.commit()
+
+    assert repository.get_owned(owner.id, first.id) is None
+    assert repository.get_owned(owner.id, second.id) is not None
 
 
 def test_attempt_repository_starts_empty_and_keeps_owner(session: Session) -> None:

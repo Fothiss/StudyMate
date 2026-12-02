@@ -1,13 +1,19 @@
-import { CalendarDays, FileText, Loader2, Upload } from "lucide-react";
+import { CalendarDays, FileText, Loader2, Trash2, Upload } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { describeError, uploadMaterial, type Material } from "@/lib/api";
+import {
+  deleteMaterial,
+  describeError,
+  uploadMaterial,
+  type Material,
+} from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { LoadState } from "@/lib/load-state";
+import { clearPractice, loadPractice } from "@/lib/practice-storage";
 
 type MaterialsBlockProps = {
   state: LoadState;
@@ -15,6 +21,7 @@ type MaterialsBlockProps = {
   errorMessage?: string;
   onRetry: () => void;
   onUploaded: (material: Material) => void;
+  onDeleted: (materialId: string) => void;
   className?: string;
 };
 
@@ -24,6 +31,7 @@ export function MaterialsBlock({
   errorMessage,
   onRetry,
   onUploaded,
+  onDeleted,
   className,
 }: MaterialsBlockProps) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -32,6 +40,10 @@ export function MaterialsBlock({
   const [titleError, setTitleError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const count = materials.length;
 
@@ -65,6 +77,27 @@ export function MaterialsBlock({
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     setFile(event.target.files?.[0] ?? null);
+  }
+
+  // Удаление жёсткое: вместе с материалом уходят его тесты и попытки, поэтому
+  // черновик практики по этому материалу больше не может быть продолжен.
+  async function handleDelete(material: Material) {
+    setDeletingId(material.id);
+    setDeleteError(null);
+
+    try {
+      await deleteMaterial(material.id);
+      const draft = loadPractice();
+      if (draft !== null && draft.materialId === material.id) {
+        clearPractice();
+      }
+      onDeleted(material.id);
+      setConfirmingId(null);
+    } catch (error) {
+      setDeleteError(describeError(error));
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -105,6 +138,15 @@ export function MaterialsBlock({
           </div>
         )}
 
+        {deleteError && (
+          <p
+            role="alert"
+            className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
+            {deleteError}
+          </p>
+        )}
+
         {state === "ready" && count === 0 && (
           <div className="rounded-xl border border-dashed px-4 py-6 text-center">
             <p className="text-sm font-medium">Материалов пока нет</p>
@@ -119,19 +161,65 @@ export function MaterialsBlock({
             {materials.map((material) => (
               <li
                 key={material.id}
-                className="flex items-center gap-3 rounded-xl bg-secondary/50 px-3 py-2.5 transition-colors hover:bg-secondary"
+                className="rounded-xl bg-secondary/50 px-3 py-2.5 transition-colors hover:bg-secondary"
               >
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary">
-                  <FileText className="size-4" aria-hidden />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{material.title}</p>
-                  <p className="truncate text-xs text-muted-foreground">{material.filename}</p>
-                </div>
-                <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                  <CalendarDays className="size-3.5" aria-hidden />
-                  {formatDate(material.created_at)}
-                </span>
+                {confirmingId === material.id ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="min-w-0 flex-1 text-sm">
+                      Удалить «{material.title}»? Вместе с материалом удалятся его тесты и
+                      попытки.
+                    </p>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => void handleDelete(material)}
+                      disabled={deletingId !== null}
+                    >
+                      {deletingId === material.id ? (
+                        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                      ) : (
+                        <Trash2 className="size-3.5" aria-hidden />
+                      )}
+                      Удалить
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setConfirmingId(null)}
+                      disabled={deletingId !== null}
+                    >
+                      Отмена
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary">
+                      <FileText className="size-4" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{material.title}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {material.filename}
+                      </p>
+                    </div>
+                    <span className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground sm:flex">
+                      <CalendarDays className="size-3.5" aria-hidden />
+                      {formatDate(material.created_at)}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Удалить материал «${material.title}»`}
+                      disabled={deletingId !== null}
+                      onClick={() => {
+                        setConfirmingId(material.id);
+                        setDeleteError(null);
+                      }}
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </Button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
