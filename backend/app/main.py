@@ -35,6 +35,7 @@ app.include_router(users.router)
 app.include_router(materials.router)
 app.include_router(attempts.tests_router)
 app.include_router(attempts.attempts_router)
+app.include_router(attempts.review_router)
 
 
 if __name__ == "__main__":

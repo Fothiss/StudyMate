@@ -19,11 +19,13 @@ from app.schemas.attempt import (
     AttemptSubmitResponse,
     AttemptSummaryRead,
     CheckedOpenAnswer,
+    MaterialMistakesRead,
 )
 from app.services.gigachat import QuizGenerationError
 
 tests_router = APIRouter(prefix="/tests", tags=["attempts"])
 attempts_router = APIRouter(prefix="/attempts", tags=["attempts"])
+review_router = APIRouter(prefix="/review", tags=["attempts"])
 
 
 @tests_router.post(
@@ -93,6 +95,23 @@ def list_attempts(
 ) -> list[AttemptSummaryRead]:
     """Отдаёт только попытки текущего пользователя, новые сверху."""
     return [_summary_view(attempt) for attempt in service.list(current_user)]
+
+
+@review_router.get(
+    "/mistakes",
+    response_model=list[MaterialMistakesRead],
+    summary="Ошибки по материалам",
+)
+def list_mistakes(
+    service: AttemptServiceDep,
+    current_user: CurrentUser,
+) -> list[MaterialMistakesRead]:
+    """Отдаёт вопросы, на которые последний ответ был неверным.
+
+    Группировка по материалам и решение «что считать ошибкой» живут в сервисе.
+    Модель не вызывается: читаются сохранённые ответы и оценки.
+    """
+    return service.list_mistakes(current_user)
 
 
 @attempts_router.get(

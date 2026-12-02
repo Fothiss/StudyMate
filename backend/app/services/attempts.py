@@ -12,10 +12,13 @@ from app.models.question import (
 from app.models.user import User
 from app.repositories.attempts import AttemptRepository
 from app.repositories.tests import TestRepository
-from app.schemas.attempt import AttemptAnswerInput
+from app.schemas.attempt import AttemptAnswerInput, MaterialMistakesRead, MistakeRead
 from app.schemas.quiz_check import OpenAnswer
 from app.services.ai import AIService
 from app.services.open_answers import grade_open_answers
+
+#: Открытый ответ считается ошибкой, если модель оценила его ниже этого балла.
+OPEN_MISTAKE_THRESHOLD = 60
 
 
 class AttemptService:
@@ -138,6 +141,99 @@ class AttemptService:
     def get(self, user: User, attempt_id: str) -> Attempt | None:
         """Попытка пользователя; чужая неотличима от отсутствующей."""
         return self._attempts.get_owned(user.id, attempt_id)
+
+    def list_mistakes(self, user: User) -> "list[MaterialMistakesRead]":
+        """Ошибки пользователя, сгруппированные по материалам.
+
+        Судьба вопроса решается по последнему ответу: если он верный, вопрос в
+        список не попадает, поэтому исправленная ошибка исчезает. Промахи по
+        истории считаются справочно. Модель не вызывается: читаются уже
+        сохранённые верность тестовых ответов и оценки открытых.
+        """
+        answers = self._attempts.list_answers_for_review(user.id)
+
+        latest: dict[str, Answer] = {}
+        failures: dict[str, int] = {}
+        for answer in answers:
+            latest.setdefault(answer.question_id, answer)
+            if _is_mistake(answer):
+                failures[answer.question_id] = failures.get(answer.question_id, 0) + 1
+
+        groups: dict[str, MaterialMistakesRead] = {}
+        for question_id, answer in latest.items():
+            if not _is_mistake(answer):
+                continue
+            material = answer.question.test.material
+            group = groups.get(material.id)
+            if group is None:
+                group = MaterialMistakesRead(
+                    material_id=material.id,
+                    material_title=material.title,
+                    mistakes=[],
+                )
+                groups[material.id] = group
+            group.mistakes.append(
+                _mistake_view(answer, failures.get(question_id, 1))
+            )
+
+        return list(groups.values())
+
+
+def _is_mistake(answer: Answer) -> bool:
+    """Последний ответ на вопрос был неверным.
+
+    Неотвеченный тестовый вопрос уже сохранён как неверный, поэтому попадает
+    сюда. Неоценённый открытый ответ ошибкой не считается: судить не о чем.
+    """
+    if answer.question.type == QUESTION_CHOICE:
+        return answer.is_correct_auto is False
+    if answer.llm_score is None:
+        return False
+    return float(answer.llm_score) < OPEN_MISTAKE_THRESHOLD
+
+
+def _mistake_view(answer: Answer, wrong_attempts: int) -> MistakeRead:
+    """Строка ошибки: данный ответ и правильный вариант либо эталон."""
+    question = answer.question
+    reference: str | None = None
+    correct_index: int | None = None
+
+    if question.type == QUESTION_CHOICE:
+        selected = next(
+            (
+                option
+                for option in question.options
+                if option.id == answer.selected_option_id
+            ),
+            None,
+        )
+        given = selected.text if selected is not None else None
+        correct_index = next(
+            (
+                index
+                for index, option in enumerate(question.options)
+                if option.is_correct
+            ),
+            None,
+        )
+    else:
+        text = (answer.answer_text or "").strip()
+        given = text or None
+        reference = question.rubric.reference_answer if question.rubric else None
+
+    return MistakeRead(
+        question_id=question.id,
+        type=question.type,
+        text=question.text,
+        options=[option.text for option in question.options],
+        correct_index=correct_index,
+        reference=reference,
+        given=given,
+        answered=given is not None,
+        wrong_attempts=wrong_attempts,
+        last_attempt_id=answer.attempt_id,
+        last_wrong_at=answer.attempt.created_at,
+    )
 
 
 def _selected_option(

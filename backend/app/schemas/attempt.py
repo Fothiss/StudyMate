@@ -113,3 +113,35 @@ class AttemptDetailRead(AttemptSummaryRead):
 
     summary: list[str]
     questions: list[AttemptQuestionRead]
+
+
+class MistakeRead(BaseModel):
+    """Ошибка по вопросу: последний неверный ответ и правильный вариант."""
+
+    question_id: str
+    type: str = Field(description="Тип вопроса: choice или open")
+    text: str
+    options: list[str] = Field(
+        default_factory=list, description="Варианты тестового вопроса; у открытого пусто"
+    )
+    correct_index: int | None = Field(
+        default=None, description="Индекс правильного варианта; у открытого пусто"
+    )
+    reference: str | None = Field(
+        default=None, description="Эталон открытого вопроса; у тестового пусто"
+    )
+    given: str | None = Field(
+        default=None, description="Последний ответ: текст варианта или открытый ответ"
+    )
+    answered: bool = Field(description="Был ли дан ответ на вопрос")
+    wrong_attempts: int = Field(description="Сколько попыток ответили на вопрос неверно")
+    last_attempt_id: str = Field(description="Попытка с последним ответом на вопрос")
+    last_wrong_at: datetime = Field(description="Время последней такой попытки")
+
+
+class MaterialMistakesRead(BaseModel):
+    """Ошибки одного материала: сверху вопросы, проваленные недавно."""
+
+    material_id: str
+    material_title: str
+    mistakes: list[MistakeRead]
