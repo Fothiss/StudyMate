@@ -3,9 +3,16 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { AttemptRow } from "@/components/results/attempt-row";
+import { MistakesReview } from "@/components/results/mistakes-review";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { describeError, fetchAttempts, type Attempt } from "@/lib/api";
+import {
+  describeError,
+  fetchAttempts,
+  fetchMistakes,
+  type Attempt,
+  type MaterialMistakes,
+} from "@/lib/api";
 import { describeChoiceScore, summarizeProgress } from "@/lib/attempts";
 import type { LoadState } from "@/lib/load-state";
 
@@ -14,6 +21,11 @@ export default function ResultsPage() {
   const [state, setState] = useState<LoadState>("loading");
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+
+  const [mistakes, setMistakes] = useState<MaterialMistakes[]>([]);
+  const [mistakesState, setMistakesState] = useState<LoadState>("loading");
+  const [mistakesError, setMistakesError] = useState<string | null>(null);
+  const [mistakesReload, setMistakesReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,6 +51,32 @@ export default function ResultsPage() {
     setState("loading");
     setError(null);
     setReload((value) => value + 1);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchMistakes()
+      .then((list) => {
+        if (cancelled) return;
+        setMistakes(list);
+        setMistakesState("ready");
+      })
+      .catch((caught: unknown) => {
+        if (cancelled) return;
+        setMistakesError(describeError(caught));
+        setMistakesState("error");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mistakesReload]);
+
+  const retryMistakes = useCallback(() => {
+    setMistakesState("loading");
+    setMistakesError(null);
+    setMistakesReload((value) => value + 1);
   }, []);
 
   const summary = summarizeProgress(attempts);
@@ -127,6 +165,13 @@ export default function ResultsPage() {
               </ul>
             </CardContent>
           </Card>
+
+          <MistakesReview
+            state={mistakesState}
+            groups={mistakes}
+            errorMessage={mistakesError ?? undefined}
+            onRetry={retryMistakes}
+          />
 
           <Card className="solid-surface">
             <CardHeader>
