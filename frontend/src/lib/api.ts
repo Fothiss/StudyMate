@@ -81,6 +81,12 @@ export type Material = {
   created_at: string;
 };
 
+/** Извлечённый текст материала и оценка его размера в токенах. */
+export type MaterialText = {
+  text: string;
+  tokens: number;
+};
+
 export type ChoiceQuestion = {
   question_id: string;
   kind: "choice";
@@ -297,6 +303,11 @@ export async function uploadMaterial(title: string, file: File): Promise<Materia
 /** Удаляет материал вместе с его тестами, попытками и файлом на диске. */
 export async function deleteMaterial(materialId: string): Promise<void> {
   await request<void>(`/materials/${materialId}`, { method: "DELETE" });
+}
+
+/** Читает текст материала по требованию: в список материалов он не попадает. */
+export async function fetchMaterialText(materialId: string): Promise<MaterialText> {
+  return request<MaterialText>(`/materials/${materialId}/text`);
 }
 
 /** Генерирует тест по материалу. Может занять до минуты: отвечает LLM. */

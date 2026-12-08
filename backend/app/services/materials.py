@@ -13,7 +13,12 @@ from app.repositories.tests import TestRepository
 from app.schemas.quiz import Quiz, QuizRequest
 from app.services import storage
 from app.services.ai import AIService
-from app.services.pdf import EmptyPdfText, MaterialTooLarge, extract_material_text
+from app.services.pdf import (
+    EmptyPdfText,
+    MaterialTooLarge,
+    estimate_tokens,
+    extract_material_text,
+)
 from app.services.quiz_storage import build_test
 from app.services.storage import FileTooLarge, UnsupportedFileType
 
@@ -84,6 +89,19 @@ class MaterialService:
     def get(self, user: User, material_id: str) -> Material | None:
         """Материал пользователя; чужой материал неотличим от отсутствующего."""
         return self._materials.get_owned(user.id, material_id)
+
+    def read_text(self, user: User, material_id: str) -> tuple[str, int] | None:
+        """Текст материала и оценка его размера в токенах.
+
+        Чужой материал неотличим от отсутствующего. Оценка считается на чтении
+        и локально: то же число уже используется при загрузке, хранить его
+        колонкой незачем. Модель не вызывается.
+        """
+        material = self._materials.get_owned(user.id, material_id)
+        if material is None:
+            return None
+        text = material.extracted_text or ""
+        return text, estimate_tokens(text)
 
     def delete(self, user: User, material_id: str) -> bool:
         """Удаляет материал вместе со связанными данными и каталогом файла.

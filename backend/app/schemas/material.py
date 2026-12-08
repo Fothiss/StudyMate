@@ -18,3 +18,14 @@ class MaterialRead(BaseModel):
     title: str
     filename: str
     created_at: datetime
+
+
+class MaterialTextRead(BaseModel):
+    """Извлечённый текст материала и оценка его размера в токенах.
+
+    Текст не входит в карточку материала: до 30 000 токенов раздули бы каждый
+    ответ списка, поэтому он запрашивается отдельно и по требованию.
+    """
+
+    text: str
+    tokens: int

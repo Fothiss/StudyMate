@@ -1,4 +1,4 @@
-import { CalendarDays, FileText, Loader2, Trash2, Upload } from "lucide-react";
+import { CalendarDays, ChevronUp, Eye, FileText, Loader2, Trash2, Upload } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,8 +8,10 @@ import { Label } from "@/components/ui/label";
 import {
   deleteMaterial,
   describeError,
+  fetchMaterialText,
   uploadMaterial,
   type Material,
+  type MaterialText,
 } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { LoadState } from "@/lib/load-state";
@@ -44,6 +46,13 @@ export function MaterialsBlock({
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // Текст запрашивается один раз на материал: материал неизменяем, поэтому
+  // кэш в состоянии компонента не устаревает в пределах сессии.
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [texts, setTexts] = useState<Record<string, MaterialText | undefined>>({});
+  const [textErrors, setTextErrors] = useState<Record<string, string | undefined>>({});
+  const [loadingTextId, setLoadingTextId] = useState<string | null>(null);
 
   const count = materials.length;
 
@@ -97,6 +106,43 @@ export function MaterialsBlock({
       setDeleteError(describeError(error));
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function loadText(materialId: string) {
+    setLoadingTextId(materialId);
+    setTextErrors((current) => {
+      if (!(materialId in current)) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[materialId];
+      return next;
+    });
+
+    try {
+      const loaded = await fetchMaterialText(materialId);
+      setTexts((current) => ({ ...current, [materialId]: loaded }));
+    } catch (error) {
+      setTextErrors((current) => ({
+        ...current,
+        [materialId]: describeError(error),
+      }));
+    } finally {
+      setLoadingTextId((current) => (current === materialId ? null : current));
+    }
+  }
+
+  function handleToggleText(material: Material) {
+    if (expandedId === material.id) {
+      setExpandedId(null);
+      return;
+    }
+    setExpandedId(material.id);
+    // Загруженный текст и прошлая ошибка повторный запрос не вызывают:
+    // после ошибки его повторяет только кнопка «Повторить».
+    if (!(material.id in texts) && !(material.id in textErrors)) {
+      void loadText(material.id);
     }
   }
 
@@ -158,70 +204,135 @@ export function MaterialsBlock({
 
         {state === "ready" && count > 0 && (
           <ul className="space-y-1.5">
-            {materials.map((material) => (
-              <li
-                key={material.id}
-                className="rounded-xl bg-secondary/50 px-3 py-2.5 transition-colors hover:bg-secondary"
-              >
-                {confirmingId === material.id ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="min-w-0 flex-1 text-sm">
-                      Удалить «{material.title}»? Вместе с материалом удалятся его тесты и
-                      попытки.
-                    </p>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => void handleDelete(material)}
-                      disabled={deletingId !== null}
-                    >
-                      {deletingId === material.id ? (
-                        <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                      ) : (
-                        <Trash2 className="size-3.5" aria-hidden />
-                      )}
-                      Удалить
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setConfirmingId(null)}
-                      disabled={deletingId !== null}
-                    >
-                      Отмена
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary">
-                      <FileText className="size-4" aria-hidden />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{material.title}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {material.filename}
+            {materials.map((material) => {
+              const loadedText = texts[material.id];
+              const textError = textErrors[material.id];
+              const isExpanded = expandedId === material.id;
+
+              return (
+                <li
+                  key={material.id}
+                  className="rounded-xl bg-secondary/50 px-3 py-2.5 transition-colors hover:bg-secondary"
+                >
+                  {confirmingId === material.id ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="min-w-0 flex-1 text-sm">
+                        Удалить «{material.title}»? Вместе с материалом удалятся его тесты и
+                        попытки.
                       </p>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => void handleDelete(material)}
+                        disabled={deletingId !== null}
+                      >
+                        {deletingId === material.id ? (
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                        ) : (
+                          <Trash2 className="size-3.5" aria-hidden />
+                        )}
+                        Удалить
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setConfirmingId(null)}
+                        disabled={deletingId !== null}
+                      >
+                        Отмена
+                      </Button>
                     </div>
-                    <span className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground sm:flex">
-                      <CalendarDays className="size-3.5" aria-hidden />
-                      {formatDate(material.created_at)}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Удалить материал «${material.title}»`}
-                      disabled={deletingId !== null}
-                      onClick={() => {
-                        setConfirmingId(material.id);
-                        setDeleteError(null);
-                      }}
-                    >
-                      <Trash2 className="size-4" aria-hidden />
-                    </Button>
-                  </div>
-                )}
-              </li>
-            ))}
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-3">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary">
+                          <FileText className="size-4" aria-hidden />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">{material.title}</p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {material.filename}
+                          </p>
+                        </div>
+                        <span className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground sm:flex">
+                          <CalendarDays className="size-3.5" aria-hidden />
+                          {formatDate(material.created_at)}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-expanded={isExpanded}
+                          aria-controls={`material-text-${material.id}`}
+                          aria-label={
+                            isExpanded
+                              ? `Скрыть текст «${material.title}»`
+                              : `Показать текст «${material.title}»`
+                          }
+                          onClick={() => handleToggleText(material)}
+                        >
+                          {isExpanded ? (
+                            <ChevronUp className="size-3.5" aria-hidden />
+                          ) : (
+                            <Eye className="size-3.5" aria-hidden />
+                          )}
+                          <span className="hidden sm:inline">
+                            {isExpanded ? "Скрыть" : "Показать текст"}
+                          </span>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Удалить материал «${material.title}»`}
+                          disabled={deletingId !== null}
+                          onClick={() => {
+                            setConfirmingId(material.id);
+                            setDeleteError(null);
+                          }}
+                        >
+                          <Trash2 className="size-4" aria-hidden />
+                        </Button>
+                      </div>
+
+                      {isExpanded && (
+                        <div
+                          id={`material-text-${material.id}`}
+                          className="rounded-lg border bg-background/70 px-3 py-2"
+                        >
+                          {loadingTextId === material.id ? (
+                            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                              Загружаем текст…
+                            </p>
+                          ) : textError !== undefined ? (
+                            <div className="space-y-2">
+                              <p role="alert" className="text-sm text-destructive">
+                                {textError}
+                              </p>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void loadText(material.id)}
+                              >
+                                Повторить
+                              </Button>
+                            </div>
+                          ) : loadedText !== undefined ? (
+                            <>
+                              <p className="mb-2 text-xs text-muted-foreground">
+                                ≈ {loadedText.tokens.toLocaleString("ru-RU")} токенов
+                              </p>
+                              <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed">
+                                {loadedText.text}
+                              </pre>
+                            </>
+                          ) : null}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
 
