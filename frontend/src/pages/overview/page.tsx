@@ -4,12 +4,25 @@ import { Link } from "react-router";
 
 import { useProfile } from "@/app/shell/profile-context";
 import { MaterialsBlock } from "@/components/materials-block";
+import { ResumeCard } from "@/components/practice/resume-card";
 import { RecentAttempts } from "@/components/results/recent-attempts";
 import { describeError, fetchAttempts, fetchMaterials, type Attempt, type Material } from "@/lib/api";
 import type { LoadState } from "@/lib/load-state";
+import {
+  clearPractice,
+  loadPractice,
+  summarizePractice,
+  type PracticeSummary,
+} from "@/lib/practice-storage";
 
 export default function OverviewPage() {
   const profile = useProfile();
+
+  // Черновик — свойство вкладки, поэтому читается синхронно при монтировании:
+  // дашборд не показывает загрузку и не спрашивает сервер о незавершённом тесте.
+  const [practice, setPractice] = useState<PracticeSummary | null>(() =>
+    summarizePractice(loadPractice()),
+  );
 
   const [materials, setMaterials] = useState<Material[]>([]);
   const [materialsError, setMaterialsError] = useState<string | null>(null);
@@ -31,6 +44,11 @@ export default function OverviewPage() {
     setAttemptsState("loading");
     setAttemptsError(null);
     setAttemptsReload((value) => value + 1);
+  }, []);
+
+  const discardPractice = useCallback(() => {
+    clearPractice();
+    setPractice(null);
   }, []);
 
   const addMaterial = useCallback((material: Material) => {
@@ -120,6 +138,12 @@ export default function OverviewPage() {
           </span>
         </div>
       </section>
+
+      {practice !== null && (
+        <div className="rise" style={{ animationDelay: "30ms" }}>
+          <ResumeCard summary={practice} onDiscard={discardPractice} />
+        </div>
+      )}
 
       <div className="rise" style={{ animationDelay: "60ms" }}>
         <MaterialsBlock

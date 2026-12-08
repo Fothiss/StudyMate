@@ -137,3 +137,36 @@ export function clearPractice(): void {
     // Ничего страшного: запись просто останется.
   }
 }
+
+/** То, что карточка на дашборде знает о незавершённой практике. */
+export type PracticeSummary = {
+  materialId: string;
+  materialTitle: string;
+  /** Номер текущего вопроса, начиная с единицы. */
+  position: number;
+  /** Сколько вопросов в тесте. */
+  total: number;
+};
+
+/**
+ * Сводка черновика; `null` означает, что незавершённой практики нет.
+ *
+ * Индекс может выйти за пределы вопросов после ручной правки хранилища,
+ * поэтому позиция ограничивается границами теста: «вопрос 8 из 7» невозможен.
+ * Функция чистая: хранилище и сеть она не трогает.
+ */
+export function summarizePractice(draft: StoredPractice | null): PracticeSummary | null {
+  if (draft === null) {
+    return null;
+  }
+
+  const total = draft.questions.length;
+  const position = Math.min(Math.max(draft.questionIndex, 0), total - 1) + 1;
+
+  return {
+    materialId: draft.materialId,
+    materialTitle: draft.materialTitle,
+    position,
+    total,
+  };
+}
