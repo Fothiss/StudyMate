@@ -6,7 +6,7 @@ from app.core.config import settings
 from app.dependencies.security import CurrentUser
 from app.dependencies.services import MaterialServiceDep
 from app.models.material import Material
-from app.schemas.material import MaterialRead
+from app.schemas.material import MaterialRead, MaterialTextRead
 from app.schemas.quiz import QuizRequest, TestRead
 from app.services.gigachat import QuizGenerationError
 from app.services.pdf import EmptyPdfText, MaterialTooLarge
@@ -73,6 +73,32 @@ def read_material(
             detail="Material not found",
         )
     return material
+
+
+@router.get(
+    "/{material_id}/text",
+    response_model=MaterialTextRead,
+    summary="Текст материала",
+)
+def read_material_text(
+    material_id: str,
+    service: MaterialServiceDep,
+    current_user: CurrentUser,
+) -> MaterialTextRead:
+    """Отдаёт извлечённый текст материала и оценку его размера.
+
+    Текст возвращается целиком: материал уже прошёл лимит при загрузке, поэтому
+    обрезание скрыло бы часть источника. Чужой и отсутствующий материал
+    неотличимы — оба дают `404`. Модель не вызывается.
+    """
+    result = service.read_text(current_user, material_id)
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Material not found",
+        )
+    text, tokens = result
+    return MaterialTextRead(text=text, tokens=tokens)
 
 
 @router.delete(

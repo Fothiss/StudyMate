@@ -45,6 +45,7 @@
 | `POST` | `/materials` | токен | Загрузка материала (PDF) | Реализован |
 | `GET` | `/materials` | токен | Список материалов | Реализован |
 | `GET` | `/materials/{material_id}` | токен | Карточка материала | Реализован |
+| `GET` | `/materials/{material_id}/text` | токен | Извлечённый текст материала | Реализован |
 | `DELETE` | `/materials/{material_id}` | токен | Удаление материала с историей и файлом | Реализован |
 | `POST` | `/materials/{material_id}/quiz` | токен | Генерация теста по материалу | Реализован |
 | `GET` | `/tests/{test_id}` | токен | Чтение сохранённого теста | Реализован |
@@ -172,6 +173,26 @@
 **Ответ `200`** — [`MaterialRead`](#materialread)
 
 **Ошибки:** `404` — материала нет или он принадлежит другому пользователю.
+
+---
+
+## GET /materials/{material_id}/text
+
+Извлечённый текст материала — ровно тот, что уходит в генерацию, — и
+приблизительная оценка его размера в токенах. Текст отдаётся целиком: материал уже
+прошёл лимит при загрузке, поэтому сервер его не обрезает. Модель не вызывается.
+
+**Ответ `200`** — [`MaterialTextRead`](#materialtextread)
+
+```json
+{
+  "text": "Photosynthesis converts light energy into chemical energy...",
+  "tokens": 24
+}
+```
+
+**Ошибки:** `404` — материала нет, он чужой или уже удалён (`Material not found`);
+`401` — нет/невалидный токен.
 
 ---
 
@@ -550,6 +571,16 @@
 
 Путь к файлу на диске наружу не отдаётся.
 
+### MaterialTextRead
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `text` | string | Извлечённый текст в том виде, в каком он уходит в модель |
+| `tokens` | int | Оценка размера текста в токенах; приблизительная, считается локально |
+
+Токены оцениваются той же формулой, что и проверка лимита при загрузке, поэтому
+число не требует вызова GigaChat.
+
 ### QuizRequest
 
 | Поле | Тип | По умолчанию | Описание |
@@ -667,7 +698,9 @@ cd backend
 `correct_index` и `reference`.
 
 Покрытие маршрутов тестами: `test_health.py` — `/health`; `test_auth_materials.py` —
-`/auth/*` и `/materials`; `test_delete_material.py` — `DELETE /materials/{id}` и
+`/auth/*` и `/materials`; `test_material_text.py` — `GET /materials/{id}/text`: текст
+совпадает с сохранённым, `404` для чужого и отсутствующего, модель не нужна;
+`test_delete_material.py` — `DELETE /materials/{id}` и
 каскад связанных строк; `test_quiz_generation.py` — `/materials/{id}/quiz`;
 `test_stored_tests.py` — `/tests/{id}` и `/tests/{id}/retake`;
 `test_attempts.py` и `test_full_scenario.py` — `/tests/{id}/attempts` и `/attempts`;
