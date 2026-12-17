@@ -25,6 +25,11 @@ class FileTooLarge(Exception):
     """Файл превышает `max_upload_mb`."""
 
 
+def ensure_storage() -> None:
+    """Создаёт корневой каталог файлового хранилища."""
+    settings.storage_dir.mkdir(parents=True, exist_ok=True)
+
+
 def sanitize_filename(raw: str) -> str:
     """Оставляет только имя файла.
 

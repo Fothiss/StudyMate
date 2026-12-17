@@ -13,11 +13,23 @@ SPA на React 19 + Vite: интерфейс StudyMate. Обращается к 
 
 ## Запуск
 
+В общем стеке frontend поднимается из корня проекта:
+
+```bash
+docker compose up --build -d
+```
+
+Интерфейс откроется на `http://localhost:3000`; Vite работает с hot reload, исходники
+смонтированы в контейнер, а `VITE_API_URL` задаётся Compose. Для локального запуска без
+контейнера (если стек уже запущен, остановите контейнер `frontend`):
+
 ```bash
 npm install
 copy .env.example .env.local     # адрес backend в VITE_API_URL
 npm run dev                      # http://localhost:3000
 ```
+
+В PowerShell с запретом выполнения `*.ps1` используйте `npm.cmd`.
 
 Остальные команды:
 

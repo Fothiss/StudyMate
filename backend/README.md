@@ -1,13 +1,37 @@
 # StudyMate backend
 
-Backend образовательной платформы StudyMate: FastAPI, SQLAlchemy, SQLite.
+Backend образовательной платформы StudyMate: FastAPI, SQLAlchemy, PostgreSQL, Alembic.
 
 ## Запуск
 
+Весь стек поднимается из корня проекта:
+
 ```bash
-uv sync
-uv run python -m app.main          # 127.0.0.1:8000, автодокументация на /docs
+docker compose up --build -d
 ```
+
+Backend доступен на `http://127.0.0.1:8000`, документация — на `/docs`. Миграции
+применяет одноразовый сервис `migrate`; отдельно запускать `alembic` не нужно. Для
+работы нужен `backend/.env` с `SECRET_KEY` и, при необходимости, `GIGACHAT_CREDENTIALS`.
+Подробности — в корневом `README.md`.
+
+Без контейнеров (нужна только база из Compose):
+
+```bash
+docker compose stop backend frontend
+docker compose up -d db
+cd backend
+uv sync
+copy .env.example .env                  # и задайте SECRET_KEY
+uv run alembic upgrade head
+uv run python -m app.main               # 127.0.0.1:8000, автодокументация на /docs
+```
+
+В локальном запуске `DATABASE_URL` и `STORAGE_DIR` берутся из `.env`; в Compose они
+подставляются автоматически для внутренней сети и каталога `/app/storage`. Схема
+создаётся и меняется только миграциями: `uv run alembic upgrade head`. Приложение
+таблицы не создаёт. Тесты по умолчанию идут на временном SQLite; запуск против
+PostgreSQL описан в корневом `README.md`.
 
 ## Эндпоинты
 

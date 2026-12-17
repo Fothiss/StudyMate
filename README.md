@@ -11,7 +11,7 @@
 ## Основной функционал
 
 - **Регистрация и авторизация** — создание пользовательского аккаунта.
-- **Загрузка материалов** — загрузка лекций, конспектов и презентаций в форматах PDF, DOCX и PPTX.
+- **Загрузка материалов** — загрузка лекций и конспектов в формате PDF.
 - **Обработка документов** — извлечение и подготовка текста из загруженных материалов.
 - **Генерация заданий** — автоматическое создание вопросов на основе учебных материалов с возможностью выбора типа и сложности.
 - **Прохождение тестов** — ответы на вопросы с вариантами ответов и открытые вопросы.
@@ -35,8 +35,9 @@
 - FastAPI
 - Pydantic
 
-### Database и хранение файлов
-- SQLite на этапе разработки (целевая БД — PostgreSQL)
+### База данных и хранение файлов
+- PostgreSQL 17 в Docker Compose; схема меняется через Alembic
+- SQLite — только быстрый движок тестов
 - Локальное хранилище файлов на этапе разработки
 
 ### AI-интеграция
@@ -56,6 +57,7 @@
 ```text
 StudyMate/
 │
+├── compose.yaml
 ├── frontend/
 │   ├── src/
 │   │   ├── app/          # роутер и защита маршрутов
@@ -65,18 +67,25 @@ StudyMate/
 │   │   ├── lib/
 │   │   └── styles/       # токены темы и глобальные стили
 │   ├── index.html
+│   ├── Dockerfile
 │   ├── vite.config.ts
 │   └── package.json
 │
 ├── backend/
+│   ├── alembic/
+│   ├── alembic.ini
+│   ├── Dockerfile
 │   ├── app/
 │   │   ├── api/
 │   │   ├── core/
+│   │   ├── dependencies/
 │   │   ├── models/
+│   │   ├── repositories/
 │   │   ├── schemas/
 │   │   ├── services/
 │   │   └── main.py
-│   ├── requirements.txt
+│   ├── tests/
+│   ├── pyproject.toml
 │   └── .env.example
 │
 ├── README.md
@@ -96,31 +105,115 @@ StudyMate/
 
 ## Запуск проекта
 
-### Backend
+### Всё в Docker
 
-Требуется Python 3.12+ и [uv](https://docs.astral.sh/uv/). Пакеты ставятся только через `uv`, pip не используется.
+Нужны Docker с Compose и файл `backend/.env`. Если его ещё нет, создайте один раз:
 
 ```bash
 cd backend
-uv sync                                                              # зависимости и виртуальное окружение
+copy .env.example .env
+# заполнить SECRET_KEY и GIGACHAT_CREDENTIALS
+cd ..
+```
+
+Затем из корня проекта:
+
+```bash
+docker compose up --build -d
+```
+
+Compose поднимает четыре сервиса: `db` (PostgreSQL), `migrate` (одноразовое применение
+миграций Alembic), `backend` (FastAPI с hot reload) и `frontend` (Vite с hot reload).
+`migrate` завершается с кодом 0 — это нормально; `backend` стартует после успешной
+миграции, `frontend` — после healthcheck backend.
+
+- `http://localhost:3000` — интерфейс;
+- `http://localhost:8000` — API, документация — `/docs`, health — `/health`.
+
+Код `backend/app`, миграции и `frontend/src` смонтированы в контейнеры: изменения
+подхватываются без пересборки. После изменения зависимостей или конфигурации образы
+нужно пересобрать:
+
+```bash
+docker compose build backend frontend
+docker compose up -d
+```
+
+Полезные команды:
+
+```bash
+docker compose logs -f backend frontend
+docker compose down         # остановить; данные PostgreSQL сохранятся
+docker compose down -v      # остановить и удалить базу
+```
+
+Порты по умолчанию: `3000`, `8000` и `5432`. Их можно переопределить в корневом `.env`
+переменными `FRONTEND_PORT`, `BACKEND_PORT` и `POSTGRES_PORT`; URL базы для backend
+внутри Compose собирается автоматически. В текущем локальном окружении
+`POSTGRES_PORT=5433`, потому что порт 5432 занят установленной службой PostgreSQL.
+
+### Backend без контейнеров
+
+Если backend нужен без контейнера (например, для отладки), остановите контейнеры
+`backend` и `frontend` и запустите базу отдельно:
+
+```bash
+docker compose stop backend frontend
+docker compose up -d db
+```
+
+Требуется Python 3.12+ и [uv](https://docs.astral.sh/uv/). Пакеты ставятся только через
+`uv`, pip не используется.
+
+```bash
+cd backend
+uv sync
 uv run python -c "import secrets; print(secrets.token_urlsafe(48))"   # сгенерировать SECRET_KEY
-copy .env.example .env                                               # затем вписать полученный SECRET_KEY
+copy .env.example .env                                               # если файла ещё нет; вписать SECRET_KEY
+uv run alembic upgrade head                                          # создать или обновить схему БД
 uv run python -m app.main                                            # сервер на 127.0.0.1:8000
 ```
 
-Порт, хост и автоперезапуск берутся из `HOST`, `PORT` и `RELOAD` в `.env`. Эквивалентный запуск вручную — `uv run uvicorn app.main:app --reload`.
+Порт, хост и автоперезапуск берутся из `HOST`, `PORT` и `RELOAD` в `.env`. Эквивалентный
+запуск вручную — `uv run uvicorn app.main:app --reload`.
 
 После старта:
 
 - `http://127.0.0.1:8000/docs` — Swagger UI; кнопка **Authorize** принимает токен, полученный в `/auth/login`.
 - `http://127.0.0.1:8000/health` — проверка работоспособности.
-- база данных создаётся автоматически в `backend/studymate.db`, файлы материалов — в `backend/storage/`.
+- файлы материалов лежат в `backend/storage/`.
 
-Схема БД создаётся при старте приложения и не мигрируется: `create_all` не изменяет существующие таблицы. После изменения моделей удалите `backend/studymate.db`, и она соберётся заново.
+Схема создаётся и меняется только миграциями Alembic; приложение таблицы не создаёт.
+После изменения моделей создайте ревизию (`uv run alembic revision --autogenerate -m "..."`)
+и примените её (`uv run alembic upgrade head`). Если меняли `POSTGRES_PORT`, поправьте
+порт в `DATABASE_URL` из `backend/.env`; сам `POSTGRES_PORT` задаётся в окружении или
+корневом `.env`.
 
-### Frontend
+### Тесты backend
 
-React, Vite, TypeScript, Tailwind CSS и shadcn/ui. Пакеты ставятся через `npm`. Backend должен быть уже запущен — frontend обращается к нему по `VITE_API_URL`.
+По умолчанию тесты идут на временном SQLite и не требуют запущенного Docker:
+
+```bash
+cd backend
+uv run pytest
+```
+
+Тот же набор можно прогнать против PostgreSQL. Каждый тест получает отдельную схему и
+удаляет её после себя, поэтому база из compose должна быть запущена:
+
+```powershell
+cd backend
+$env:TEST_DATABASE_URL = "postgresql+psycopg://studymate:studymate@127.0.0.1:5432/studymate"
+uv run pytest
+```
+
+Порт в URL должен совпадать с `POSTGRES_PORT`; в текущем локальном окружении это `5433`.
+
+### Frontend без контейнеров
+
+Если интерфейс нужен без контейнера: React, Vite, TypeScript, Tailwind CSS и shadcn/ui.
+Пакеты ставятся через `npm`. Backend должен быть уже запущен — frontend обращается к нему
+по `VITE_API_URL`.
 
 ```bash
 cd frontend
@@ -128,6 +221,9 @@ npm install                                     # зависимости
 copy .env.example .env.local                    # адрес backend, по умолчанию 127.0.0.1:8000
 npm run dev                                     # http://localhost:3000
 ```
+
+В PowerShell с запретом выполнения `*.ps1` используйте `npm.cmd install` и
+`npm.cmd run dev`.
 
 Сборка — статические файлы в `frontend/dist`, Node-сервер для раздачи не нужен:
 
@@ -140,15 +236,15 @@ npm run preview                                 # локальный просм�
 
 Страницы:
 
-- `/` — обзор: свои материалы, загрузка PDF, переход к тесту и раздел «Результаты» (пока недоступен);
+- `/` — обзор: свои материалы, загрузка PDF, переход к тесту и раздел «Результаты»;
 - `/quiz` — тренажёр: выбор материала, количество тестовых и открытых вопросов, прохождение без показа ответов, результат с разбором и оценкой открытых ответов через GigaChat;
 - `/login` — вход;
 - `/register` — регистрация с автоматическим входом.
 
 Тема переключается в оболочке приложения (тёмная и светлая). Без сохранённого токена
 приватные страницы перенаправляют на `/login`; выход очищает токен на клиенте.
-Сгенерированный тест, ответы и результат живут в `sessionStorage` вкладки — на сервере
-они не сохраняются.
+Черновик незавершённого теста живёт в `sessionStorage` вкладки; сданные попытки и
+результаты сохраняются на сервере.
 
 ### AI
 

@@ -1,0 +1,8 @@
+node_modules
+dist
+.env.local
+.env.*.local
+.check-tmp
+.vite
+coverage
+npm-debug.log*

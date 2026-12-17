@@ -1,25 +1,29 @@
 """Общие фикстуры тестов.
 
-БД подменяется через `dependency_overrides` на `get_db`: временный файл SQLite
-лежит в `tests/.tmp`, потому что `:memory:` из другого потока `TestClient` не
-виден. Модель подменяется через `AIServiceDep`, поэтому тесты не ходят в сеть.
+БД подменяется через `dependency_overrides` на `get_db`. По умолчанию это
+временный файл SQLite в `tests/.tmp`, потому что `:memory:` из другого потока
+`TestClient` не виден. Если задана `TEST_DATABASE_URL`, используется PostgreSQL:
+каждый тест получает отдельную схему через `search_path` и удаляет её после
+себя. Модель подменяется через `AIServiceDep`, поэтому тесты не ходят в сеть.
 """
 
+import os
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import models  # noqa: F401  импорт регистрирует таблицы в metadata
 from app.core.config import settings
-from app.core.db import Base
 from app.dependencies.database import get_db
 from app.dependencies.services import get_ai_service
 from app.main import app
+from app.models.base import Base
 from tests.helpers import FakeAI, register_and_login, upload_material
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -39,7 +43,33 @@ def workdir() -> Iterator[Path]:
 
 @pytest.fixture
 def engine(workdir: Path) -> Iterator[Engine]:
-    """Движок временной базы с созданной схемой."""
+    """Движок временной базы с созданной схемой.
+
+    PostgreSQL получает отдельную схему на тест, SQLite — отдельный файл.
+    """
+    database_url = os.environ.get("TEST_DATABASE_URL")
+    if database_url:
+        schema = f"test_{uuid4().hex}"
+        admin_engine = create_engine(database_url, isolation_level="AUTOCOMMIT")
+        test_engine: Engine | None = None
+        try:
+            with admin_engine.connect() as connection:
+                connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+
+            test_engine = create_engine(
+                database_url,
+                connect_args={"options": f"-csearch_path={schema}"},
+            )
+            Base.metadata.create_all(test_engine)
+            yield test_engine
+        finally:
+            if test_engine is not None:
+                test_engine.dispose()
+            with admin_engine.connect() as connection:
+                connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+            admin_engine.dispose()
+        return
+
     db_url = f"sqlite:///{(workdir / 'test.db').as_posix()}"
     test_engine = create_engine(
         db_url, connect_args={"check_same_thread": False}
