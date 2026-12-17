@@ -9,13 +9,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import attempts, auth, health, materials, tests, users
 from app.core.config import settings
-from app.core.db import init_db
+from app.services.storage import ensure_storage
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Создаёт схему БД и каталог хранилища при старте приложения."""
-    init_db()
+    """Готовит каталог файлового хранилища; схему создают миграции."""
+    ensure_storage()
     yield
 
 

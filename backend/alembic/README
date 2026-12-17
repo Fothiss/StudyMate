@@ -1,0 +1,11 @@
+# Миграции StudyMate
+
+Команды выполняются из `backend/`:
+
+```bash
+uv run alembic current
+uv run alembic upgrade head
+```
+
+`DATABASE_URL` читается из `backend/.env` или переменных окружения. Схема не
+создаётся приложением при старте: перед запуском нужна применённая миграция.

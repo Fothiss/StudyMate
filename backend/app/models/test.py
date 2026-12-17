@@ -5,8 +5,7 @@ from typing import Any
 from sqlalchemy import JSON, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.db import Base
-from app.models.base import IdCreatedAtMixin
+from app.models.base import Base, IdCreatedAtMixin
 from app.models.material import Material
 from app.models.question import Question
 

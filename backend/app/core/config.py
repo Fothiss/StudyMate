@@ -1,8 +1,7 @@
 """Настройки приложения.
 
-Значения читаются из переменных окружения и из `backend/.env`. Пути по умолчанию
-строятся от каталога `backend/`, а не от текущего рабочего каталога: иначе запуск
-`uv run` из корня проекта создал бы вторую базу данных.
+Значения читаются из переменных окружения и из `backend/.env`. Пути к файлам
+строятся от каталога `backend/`, а не от текущего рабочего каталога.
 """
 
 from pathlib import Path
@@ -12,11 +11,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
-DEFAULT_DATABASE_URL = f"sqlite:///{(BACKEND_DIR / 'studymate.db').as_posix()}"
+# Локальные учётные данные для Compose; в продакшене URL задаётся окружением.
+DEFAULT_DATABASE_URL = (
+    "postgresql+psycopg://studymate:studymate@127.0.0.1:5432/studymate"
+)
 
 
-class Settings(BaseSettings):
-    """Настройки backend, переопределяемые переменными окружения."""
+class DatabaseSettings(BaseSettings):
+    """Настройки подключения к базе.
+
+    Вынесены отдельно, чтобы миграции получали URL, не требуя остальных
+    секретов приложения. Остальные настройки наследуют эти поля.
+    """
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
@@ -25,6 +31,11 @@ class Settings(BaseSettings):
     )
 
     database_url: str = DEFAULT_DATABASE_URL
+
+
+class Settings(DatabaseSettings):
+    """Настройки backend, переопределяемые переменными окружения."""
+
     storage_dir: Path = BACKEND_DIR / "storage"
     secret_key: str = Field(min_length=16)
     access_token_ttl_minutes: int = 1440

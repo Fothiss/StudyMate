@@ -6,9 +6,8 @@ from decimal import Decimal
 from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.db import Base
 from app.models.answer import Answer
-from app.models.base import IdCreatedAtMixin
+from app.models.base import Base, IdCreatedAtMixin
 from app.models.test import Test
 
 #: Попытка сдана, открытые ответы ещё не проверены.
