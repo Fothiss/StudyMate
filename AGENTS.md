@@ -43,15 +43,19 @@
 - Pydantic
 
 ### Database
-- PostgreSQL — целевая СУБД.
-- Локально по умолчанию используется SQLite (`database_url` в настройках), поэтому типы колонок пишутся переносимо: `VARCHAR(36)` вместо UUID, `JSON` вместо JSONB, `DATETIME` вместо TIMESTAMPTZ.
+- PostgreSQL (Docker Compose) — основная СУБД; схема меняется только миграциями Alembic, приложение таблицы не создаёт.
+- SQLite остаётся быстрым движком тестов; тесты можно прогнать и против PostgreSQL через `TEST_DATABASE_URL`. Типы колонок пишутся переносимо: `VARCHAR(36)` вместо UUID, `JSON` вместо JSONB, `DATETIME` вместо TIMESTAMPTZ.
 
 ### AI
 - GigaChat API — обработка учебных материалов, генерация вопросов, проверка ответов и формирование обратной связи.
 
 ## Architecture
 
-Проект разделён на две независимые части:
+Проект разделён на две независимые части — backend и frontend.
+
+Локальный стек (PostgreSQL, backend и frontend) поднимается через
+`docker compose up --build -d`; backend и frontend работают в dev-контейнерах с hot
+reload. Запуск без контейнеров остаётся возможным.
 
 ### Backend (`backend/`)
 
