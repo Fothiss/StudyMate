@@ -95,7 +95,10 @@ class TestRead(BaseModel):
     """
 
     test_id: str = Field(description="Идентификатор сохранённого теста")
-    summary: list[str] = Field(min_length=1, description="Краткое содержание материала")
+    summary: list[str] = Field(
+        default_factory=list,
+        description="Краткое содержание материала; у сессии повторения пусто",
+    )
     questions: list[QuestionRead] = Field(min_length=1, description="Вопросы теста")
 
 

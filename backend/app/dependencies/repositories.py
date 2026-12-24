@@ -7,6 +7,7 @@ from fastapi import Depends
 from app.dependencies.database import DbSession
 from app.repositories.attempts import AttemptRepository
 from app.repositories.materials import MaterialRepository
+from app.repositories.reviews import ReviewRepository
 from app.repositories.tests import TestRepository
 from app.repositories.users import UserRepository
 
@@ -37,3 +38,10 @@ def get_attempt_repo(session: DbSession) -> AttemptRepository:
 
 
 AttemptRepo = Annotated[AttemptRepository, Depends(get_attempt_repo)]
+
+
+def get_review_repo(session: DbSession) -> ReviewRepository:
+    return ReviewRepository(session)
+
+
+ReviewRepo = Annotated[ReviewRepository, Depends(get_review_repo)]

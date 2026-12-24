@@ -109,13 +109,13 @@ def test_attempt_repository_writes_open_grades(session: Session) -> None:
 
     repository.apply_open_grades(
         [open_answer],
-        {open_answer.id: AnswerEvaluation(score=64, feedback="Частично верно")},
+        {open_answer.id: AnswerEvaluation(score=3, feedback="Частично верно")},
     )
     session.commit()
 
     stored = session.get(Answer, open_answer.id)
     assert stored is not None
-    assert float(stored.llm_score or 0) == 64.0
+    assert stored.llm_score == 3
     assert stored.llm_feedback == "Частично верно"
 
 

@@ -103,7 +103,7 @@ The system SHALL store each material file under a directory unique to that mater
 
 ### Requirement: Material Deletion
 
-The system SHALL delete a material owned by the current user together with its stored file, its tests and their questions, and its attempts with their answers, and SHALL respond `404` for an unknown material or another user's material.
+The system SHALL delete a material owned by the current user together with its stored file, its tests and their questions, its attempts with their answers, and its review cards with their review events, and SHALL respond `404` for an unknown material or another user's material.
 
 #### Scenario: Own material is deleted
 
@@ -112,8 +112,8 @@ The system SHALL delete a material owned by the current user together with its s
 
 #### Scenario: Related data is deleted
 
-- **WHEN** a material that has tests and attempts is deleted
-- **THEN** its tests, questions, options, reference answers, attempts and answers no longer exist
+- **WHEN** a material that has tests, attempts and review cards is deleted
+- **THEN** its tests, questions, options, reference answers, attempts, answers, review cards and review events no longer exist
 
 #### Scenario: File is removed
 

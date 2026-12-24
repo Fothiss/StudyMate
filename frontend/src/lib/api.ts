@@ -110,6 +110,9 @@ export type Quiz = {
 /** Сохранённый тест: те же вопросы плюс идентификатор для сдачи. */
 export type GeneratedTest = Quiz & { test_id: string };
 
+/** Откуда взялся тест: обычная генерация, повторение ошибок или сессия повторения. */
+export type AttemptOrigin = "generated" | "retake" | "review";
+
 /** Попытка в истории: что проходили, когда и с каким счётом. */
 export type Attempt = {
   id: string;
@@ -119,6 +122,7 @@ export type Attempt = {
   status: "submitted" | "checked";
   choice_correct: number;
   choice_total: number;
+  origin: AttemptOrigin;
   created_at: string;
   checked_at: string | null;
 };
@@ -136,6 +140,8 @@ export type AttemptQuestion = {
   is_correct: boolean | null;
   llm_score: number | null;
   llm_feedback: string | null;
+  /** Ошибка по тем же правилам, что и в списке «Что перечитать». */
+  is_mistake: boolean;
 };
 
 export type AttemptDetail = Attempt & {
@@ -165,6 +171,13 @@ export type MaterialMistakes = {
   material_id: string;
   material_title: string;
   mistakes: Mistake[];
+};
+
+/** Просроченные карточки одного материала. */
+export type DueReviewGroup = {
+  material_id: string;
+  material_title: string;
+  due_count: number;
 };
 
 /** Ответ на вопрос при сдаче: вариант выбирается позицией в списке. */
@@ -370,6 +383,20 @@ export async function fetchAttempt(attemptId: string): Promise<AttemptDetail> {
 /** Ошибки по материалам: только чтение, модель не вызывается. */
 export async function fetchMistakes(): Promise<MaterialMistakes[]> {
   return request<MaterialMistakes[]>("/review/mistakes");
+}
+
+/** Просроченные карточки по материалам: модель не вызывается. */
+export async function fetchDueReviews(): Promise<DueReviewGroup[]> {
+  return request<DueReviewGroup[]>("/review/due");
+}
+
+/** Создаёт сессию повторения по материалу: без новой генерации. */
+export async function createReviewSession(materialId: string): Promise<GeneratedTest> {
+  return request<GeneratedTest>("/review/sessions", {
+    method: "POST",
+    body: JSON.stringify({ material_id: materialId }),
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 type QuizFlow = "generate" | "check" | "attempt";

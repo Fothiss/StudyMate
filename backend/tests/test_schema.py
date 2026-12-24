@@ -7,7 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.models.answer import Answer
 from app.models.attempt import Attempt
+from app.models.base import utc_now
+from app.models.material import Material
 from app.models.question import ClosedQuestionOption, OpenQuestionRubric, Question
+from app.models.review import ReviewCard, ReviewEvent
 from app.models.test import Test
 from tests.helpers import make_material, make_user, question_rows, store_test
 
@@ -18,6 +21,8 @@ EXPECTED_TABLES = {
     "materials",
     "open_question_rubrics",
     "questions",
+    "review_cards",
+    "review_events",
     "tests",
     "users",
 }
@@ -82,3 +87,86 @@ def test_deleting_material_removes_tests(session: Session) -> None:
 
     assert session.scalars(select(Test)).all() == []
     assert session.scalars(select(Question)).all() == []
+
+
+def _card(user, question) -> ReviewCard:
+    """Карточка повторения с минимально заполненной проекцией."""
+    return ReviewCard(
+        user_id=user.id,
+        question_id=question.id,
+        due_at=utc_now(),
+        ease_factor=2.5,
+        interval_days=1,
+        repetitions=0,
+        lapses=1,
+        last_reviewed_at=None,
+    )
+
+
+def _reviewed_material(
+    session: Session,
+) -> tuple[Material, ReviewCard, Answer]:
+    """Материал с карточкой и событием по ответу на её вопрос."""
+    user = make_user(session, "owner")
+    material = make_material(session, user)
+    test = store_test(session, user, material)
+    question = question_rows(session, test.id)[0]
+    attempt = Attempt(user_id=user.id, test_id=test.id)
+    answer = Answer(question_id=question.id)
+    attempt.answers.append(answer)
+    session.add(attempt)
+    session.flush()
+
+    card = _card(user, question)
+    session.add(card)
+    session.flush()
+    session.add(
+        ReviewEvent(
+            card_id=card.id,
+            answer_id=answer.id,
+            quality=2,
+            occurred_at=utc_now(),
+        )
+    )
+    session.commit()
+    return material, card, answer
+
+
+def test_one_review_card_per_user_and_question(session: Session) -> None:
+    user = make_user(session, "owner")
+    material = make_material(session, user)
+    test = store_test(session, user, material)
+    question = question_rows(session, test.id)[0]
+    session.add(_card(user, question))
+    session.commit()
+
+    session.add(_card(user, question))
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+
+
+def test_one_review_event_per_answer(session: Session) -> None:
+    _material, card, answer = _reviewed_material(session)
+
+    session.add(
+        ReviewEvent(
+            card_id=card.id,
+            answer_id=answer.id,
+            quality=4,
+            occurred_at=utc_now(),
+        )
+    )
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+
+
+def test_deleting_material_removes_review_rows(session: Session) -> None:
+    material, _card, _answer = _reviewed_material(session)
+
+    session.delete(material)
+    session.commit()
+
+    assert session.scalars(select(ReviewCard)).all() == []
+    assert session.scalars(select(ReviewEvent)).all() == []

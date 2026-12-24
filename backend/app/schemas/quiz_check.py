@@ -20,7 +20,7 @@ class OpenAnswer(BaseModel):
 class AnswerEvaluation(BaseModel):
     """Оценка одного ответа в том виде, в котором её возвращает модель."""
 
-    score: int = Field(ge=0, le=100, description="Оценка от 0 до 100")
+    score: int = Field(ge=0, le=5, description="Оценка от 0 до 5")
     feedback: str = Field(min_length=1, description="Комментарий на русском языке")
 
 

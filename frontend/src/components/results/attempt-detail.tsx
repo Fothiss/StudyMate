@@ -17,6 +17,7 @@ import {
   buildBreakdownRows,
   failedQuestionIds,
   hasUncheckedOpenAnswers,
+  isReviewAttempt,
 } from "@/lib/attempts";
 import { formatDate } from "@/lib/format";
 import type { LoadState } from "@/lib/load-state";
@@ -69,6 +70,12 @@ export function AttemptDetailView({
               Разбор попытки
             </p>
             <h2 className="font-heading text-2xl font-extrabold">{detail.material_title}</h2>
+            {isReviewAttempt(detail) && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-semibold text-primary">
+                <Repeat2 className="size-3.5" aria-hidden />
+                Повторение
+              </span>
+            )}
             <p className="text-sm text-muted-foreground">
               {formatDate(detail.created_at)}
               {" · "}
@@ -216,7 +223,7 @@ export function AttemptDetailView({
                             <Sparkles className="size-3.5 text-primary" aria-hidden />
                             Оценка GigaChat
                           </span>
-                          <span className="text-primary">{row.score} / 100</span>
+                          <span className="text-primary">{row.score} / 5</span>
                         </p>
                         <p className="mt-1.5 text-xs text-muted-foreground">{row.feedback}</p>
                       </div>

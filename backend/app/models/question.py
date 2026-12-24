@@ -30,6 +30,13 @@ class Question(IdCreatedAtMixin, Base):
         index=True,
         nullable=False,
     )
+    #: Корневой вопрос для копии; у корня `NULL`.
+    root_question_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("questions.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
     type: Mapped[str] = mapped_column(String(16), nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)

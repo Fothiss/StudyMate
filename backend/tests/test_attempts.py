@@ -248,7 +248,7 @@ def test_check_stores_scores_and_feedback(
     assert body["attempt_id"] == attempt_id
     assert body["status"] == ATTEMPT_CHECKED
     assert body["answers"] == [
-        {"question_id": opened.id, "score": 80.0, "feedback": "Смысл передан верно"}
+        {"question_id": opened.id, "score": 4, "feedback": "Смысл передан верно"}
     ]
     assert fake_ai.evaluate_calls and len(fake_ai.evaluate_calls[0]) == 1
 
@@ -258,7 +258,7 @@ def test_check_stores_scores_and_feedback(
     assert stored.status == ATTEMPT_CHECKED
     assert stored.checked_at is not None
     answer = next(item for item in stored.answers if item.question_id == opened.id)
-    assert float(answer.llm_score or 0) == 80.0
+    assert answer.llm_score == 4
     assert answer.llm_feedback == "Смысл передан верно"
 
 
@@ -332,7 +332,7 @@ def test_malformed_evaluation_is_rejected(
             {"question_id": questions[1].id, "answer_text": OPEN_TEXT},
         ],
     ).json()["attempt_id"]
-    fake_ai.evaluations = [AnswerEvaluation(score=10, feedback="Один ответ из двух")]
+    fake_ai.evaluations = [AnswerEvaluation(score=1, feedback="Один ответ из двух")]
 
     response = api.post(f"/attempts/{attempt_id}/check", headers=auth)
 
@@ -357,16 +357,16 @@ def test_repeated_check_overwrites_scores(
     ).json()["attempt_id"]
 
     api.post(f"/attempts/{attempt_id}/check", headers=auth)
-    fake_ai.evaluations = [AnswerEvaluation(score=100, feedback="Отлично")]
+    fake_ai.evaluations = [AnswerEvaluation(score=5, feedback="Отлично")]
     second = api.post(f"/attempts/{attempt_id}/check", headers=auth)
 
     assert second.status_code == 200
-    assert second.json()["answers"][0]["score"] == 100.0
+    assert second.json()["answers"][0]["score"] == 5
     session.rollback()
     stored = session.get(Attempt, attempt_id)
     assert stored is not None
     answer = next(item for item in stored.answers if item.question_id == opened.id)
-    assert float(answer.llm_score or 0) == 100.0
+    assert answer.llm_score == 5
     assert answer.llm_feedback == "Отлично"
 
 
@@ -458,7 +458,7 @@ def test_detail_shows_answers_and_scores(
     assert choice["reference"] is None
     assert opened["type"] == QUESTION_OPEN
     assert opened["answer_text"] == OPEN_TEXT
-    assert opened["llm_score"] == 80.0
+    assert opened["llm_score"] == 4
     assert opened["llm_feedback"] == "Смысл передан верно"
     assert opened["correct_index"] is None
     assert opened["reference"] == "Процесс превращения световой энергии в химическую."

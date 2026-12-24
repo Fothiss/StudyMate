@@ -20,6 +20,7 @@ function question(overrides: Partial<AttemptQuestion> = {}): AttemptQuestion {
     is_correct: null,
     llm_score: null,
     llm_feedback: null,
+    is_mistake: false,
     ...overrides,
   };
 }
@@ -33,6 +34,7 @@ function detail(questions: AttemptQuestion[]): AttemptDetail {
     status: "submitted",
     choice_correct: 0,
     choice_total: 1,
+    origin: "generated",
     created_at: "2026-11-25T10:00:00",
     checked_at: null,
     summary: ["Краткое содержание"],
@@ -88,20 +90,22 @@ describe("AttemptDetailView", () => {
           options: [],
           correct_index: null,
           answer_text: "Фотосинтез",
-          llm_score: 80,
+          llm_score: 4,
           llm_feedback: "Смысл передан верно",
         }),
       ]),
       status: "checked",
     });
 
-    expect(markup).toContain("80 / 100");
+    expect(markup).toContain("4 / 5");
     expect(markup).toContain("Смысл передан верно");
     expect(markup).not.toContain("Проверить открытые");
   });
 
   it("предлагает пройти тест снова и только ошибки", () => {
-    const markup = render(detail([question({ is_correct: false })]));
+    const markup = render(
+      detail([question({ is_correct: false, is_mistake: true })]),
+    );
 
     expect(markup).toContain("Пройти снова");
     expect(markup).toContain("Только ошибки (1)");
