@@ -40,7 +40,7 @@ The client SHALL show on the dashboard the questions due for review, grouped by 
 #### Scenario: Nothing due
 
 - **WHEN** the user has no due review cards
-- **THEN** the review block is not shown
+- **THEN** the review block is shown with an explanation that there is nothing to review yet
 
 #### Scenario: Loading is not empty
 

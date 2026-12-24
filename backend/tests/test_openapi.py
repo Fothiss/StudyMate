@@ -9,6 +9,8 @@ NEW_PATHS = {
     "/attempts",
     "/attempts/{attempt_id}",
     "/attempts/{attempt_id}/check",
+    "/review/due",
+    "/review/sessions",
 }
 
 

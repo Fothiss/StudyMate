@@ -10,11 +10,14 @@ from sqlalchemy.orm import Session
 from app.models.question import QUESTION_CHOICE, QUESTION_OPEN, Question
 from app.models.user import User
 from app.repositories.attempts import AttemptRepository
+from app.repositories.materials import MaterialRepository
+from app.repositories.reviews import ReviewRepository
 from app.repositories.tests import TestRepository
 from app.schemas.quiz import ChoiceQuestion, OpenQuestion, Quiz
 from app.schemas.quiz_check import AnswerEvaluation
 from app.services.attempts import AttemptService
 from app.services.gigachat import QuizGenerationError
+from app.services.reviews import ReviewService
 from tests.helpers import FakeAI, generate_test, question_rows
 
 OPEN_TEXT = "Фотосинтез превращает свет в химическую энергию"
@@ -91,7 +94,7 @@ def test_mistakes_are_grouped_with_answers_and_references(
             },
         ],
     )["attempt_id"]
-    fake_ai.evaluations = [AnswerEvaluation(score=40, feedback="Мало")]
+    fake_ai.evaluations = [AnswerEvaluation(score=2, feedback="Мало")]
     assert api.post(f"/attempts/{attempt_id}/check", headers=auth).status_code == 200
 
     body = _mistakes(api, auth)
@@ -279,7 +282,10 @@ def test_service_uses_latest_answer(
     user = session.scalar(select(User).where(User.username == "student"))
     assert user is not None
     service = AttemptService(
-        AttemptRepository(session), TestRepository(session), fake_ai
+        AttemptRepository(session),
+        TestRepository(session),
+        fake_ai,
+        ReviewService(ReviewRepository(session), MaterialRepository(session)),
     )
     grouped = service.list_mistakes(user)
     assert len(grouped) == 1

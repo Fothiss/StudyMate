@@ -42,7 +42,9 @@ class AttemptAnswerRead(BaseModel):
     is_correct: bool | None = Field(
         default=None, description="Верность тестового ответа; у открытого вопроса пусто"
     )
-    llm_score: float | None = Field(default=None, description="Балл проверки открытого ответа")
+    llm_score: int | None = Field(
+        default=None, description="Оценка открытого ответа от 0 до 5"
+    )
     llm_feedback: str | None = Field(default=None, description="Комментарий проверки")
 
 
@@ -60,7 +62,7 @@ class CheckedOpenAnswer(BaseModel):
     """Оценка открытого ответа после проверки моделью."""
 
     question_id: str
-    score: float
+    score: int
     feedback: str
 
 
@@ -82,6 +84,9 @@ class AttemptSummaryRead(BaseModel):
     status: str
     choice_correct: int
     choice_total: int
+    origin: str = Field(
+        description="Происхождение теста: generated, retake или review"
+    )
     created_at: datetime
     checked_at: datetime | None
 
@@ -104,8 +109,12 @@ class AttemptQuestionRead(BaseModel):
         default=None, description="Эталон открытого вопроса; у тестового вопроса пусто"
     )
     is_correct: bool | None = None
-    llm_score: float | None = None
+    llm_score: int | None = None
     llm_feedback: str | None = None
+    is_mistake: bool = Field(
+        default=False,
+        description="Вопрос считается ошибкой по тем же правилам, что и в списке ошибок",
+    )
 
 
 class AttemptDetailRead(AttemptSummaryRead):

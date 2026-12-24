@@ -14,6 +14,7 @@ function attempt(index: number): Attempt {
     status: "submitted",
     choice_correct: index,
     choice_total: 3,
+    origin: "generated",
     created_at: `2026-11-2${index}T10:00:00`,
     checked_at: null,
   };
@@ -49,6 +50,16 @@ describe("RecentAttempts", () => {
     expect(markup).toContain("Материал 1");
     expect(markup).toContain("Материал 3");
     expect(markup).not.toContain("Материал 4");
+  });
+
+  it("помечает сессию повторения среди последних результатов", () => {
+    const markup = render({
+      state: "ready",
+      attempts: [{ ...attempt(1), origin: "review" }],
+      onRetry: () => {},
+    });
+
+    expect(markup).toContain("Повторение");
   });
 
   it("в ошибке показывает сообщение и повтор, не скрывая ссылку на историю", () => {

@@ -81,7 +81,7 @@ class FakeAI:
         if self.evaluations is not None:
             return list(self.evaluations)
         return [
-            AnswerEvaluation(score=80, feedback="Смысл передан верно")
+            AnswerEvaluation(score=4, feedback="Смысл передан верно")
             for _ in answers
         ]
 

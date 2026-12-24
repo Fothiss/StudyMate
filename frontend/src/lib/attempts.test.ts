@@ -7,7 +7,6 @@ import {
   describeWrongAttempts,
   failedQuestionIds,
   hasUncheckedOpenAnswers,
-  OPEN_MISTAKE_THRESHOLD,
   summarizeProgress,
 } from "@/lib/attempts";
 
@@ -21,6 +20,7 @@ function attempt(overrides: Partial<Attempt> = {}): Attempt {
     status: "submitted",
     choice_correct: 1,
     choice_total: 1,
+    origin: "generated",
     created_at: "2026-11-25T10:00:00",
     checked_at: null,
     ...overrides,
@@ -81,6 +81,33 @@ describe("summarizeProgress", () => {
     ]);
     expect(summary.map((entry) => entry.attemptCount)).toEqual([1, 1]);
   });
+
+  it("не учитывает сессии повторения в сводке", () => {
+    const summary = summarizeProgress([
+      attempt({
+        id: "practice",
+        origin: "generated",
+        choice_correct: 1,
+        choice_total: 2,
+      }),
+      attempt({
+        id: "review",
+        origin: "review",
+        created_at: "2026-12-01T10:00:00",
+        choice_correct: 1,
+        choice_total: 1,
+      }),
+    ]);
+
+    expect(summary).toEqual([
+      {
+        materialId: "material-1",
+        materialTitle: "Конспект",
+        attemptCount: 1,
+        latest: { correct: 1, total: 2 },
+      },
+    ]);
+  });
 });
 
 /** Вопрос разбора с предсказуемыми полями. */
@@ -97,6 +124,7 @@ function question(overrides: Partial<AttemptQuestion> = {}): AttemptQuestion {
     is_correct: null,
     llm_score: null,
     llm_feedback: null,
+    is_mistake: false,
     ...overrides,
   };
 }
@@ -160,14 +188,14 @@ describe("buildBreakdownRows", () => {
           options: [],
           correct_index: null,
           answer_text: "Фотосинтез",
-          llm_score: 80,
+          llm_score: 4,
           llm_feedback: "Смысл передан верно",
         }),
       ]),
     );
 
     expect(row.unchecked).toBe(false);
-    expect(row.score).toBe(80);
+    expect(row.score).toBe(4);
     expect(row.feedback).toBe("Смысл передан верно");
   });
 
@@ -247,38 +275,15 @@ describe("buildMistakeRow", () => {
 });
 
 describe("failedQuestionIds", () => {
-  it("берёт неверный тестовый ответ и пропускает верный", () => {
+  it("берёт вопросы, помеченные ошибкой", () => {
     const ids = failedQuestionIds(
       detail([
-        question({ question_id: "wrong", is_correct: false }),
-        question({ question_id: "right", is_correct: true }),
+        question({ question_id: "wrong", is_mistake: true }),
+        question({ question_id: "right", is_mistake: false }),
       ]),
     );
 
     expect(ids).toEqual(["wrong"]);
-  });
-
-  it("считает ошибкой открытый ответ ниже порога", () => {
-    const ids = failedQuestionIds(
-      detail([
-        question({
-          question_id: "low",
-          type: "open",
-          options: [],
-          correct_index: null,
-          llm_score: OPEN_MISTAKE_THRESHOLD - 1,
-        }),
-        question({
-          question_id: "boundary",
-          type: "open",
-          options: [],
-          correct_index: null,
-          llm_score: OPEN_MISTAKE_THRESHOLD,
-        }),
-      ]),
-    );
-
-    expect(ids).toEqual(["low"]);
   });
 
   it("не считает ошибкой неоценённый открытый ответ", () => {
@@ -290,6 +295,7 @@ describe("failedQuestionIds", () => {
           options: [],
           correct_index: null,
           llm_score: null,
+          is_mistake: false,
         }),
       ]),
     );
@@ -297,9 +303,11 @@ describe("failedQuestionIds", () => {
     expect(ids).toEqual([]);
   });
 
-  it("считает неотвеченный тестовый вопрос ошибкой", () => {
+  it("считает неотвеченный тестовый вопрос ошибкой, если так решил сервер", () => {
     const ids = failedQuestionIds(
-      detail([question({ question_id: "skipped", is_correct: false })]),
+      detail([
+        question({ question_id: "skipped", is_correct: false, is_mistake: true }),
+      ]),
     );
 
     expect(ids).toEqual(["skipped"]);

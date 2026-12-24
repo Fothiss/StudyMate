@@ -9,6 +9,13 @@ from app.models.base import Base, IdCreatedAtMixin
 from app.models.material import Material
 from app.models.question import Question
 
+#: Обычный тест, сгенерированный по материалу.
+TEST_ORIGIN_GENERATED = "generated"
+#: Тест, собранный из выбранных вопросов (повторение ошибок).
+TEST_ORIGIN_RETAKE = "retake"
+#: Сессия повторения из просроченных карточек.
+TEST_ORIGIN_REVIEW = "review"
+
 
 class Test(IdCreatedAtMixin, Base):
     """Сгенерированный тест по материалу.
@@ -33,6 +40,11 @@ class Test(IdCreatedAtMixin, Base):
     )
     summary: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     generation_params: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    origin: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default=TEST_ORIGIN_GENERATED,
+    )
 
     material: Mapped[Material] = relationship(Material)
     questions: Mapped[list[Question]] = relationship(

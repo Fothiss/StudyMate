@@ -45,7 +45,7 @@ def test_full_learning_flow(api: TestClient, auth: dict[str, str], session: Sess
 
     checked = api.post(f"/attempts/{attempt_id}/check", headers=auth)
     assert checked.status_code == 200
-    assert checked.json()["answers"][0]["score"] == 80.0
+    assert checked.json()["answers"][0]["score"] == 4
 
     history = api.get("/attempts", headers=auth)
     assert history.status_code == 200
@@ -59,4 +59,4 @@ def test_full_learning_flow(api: TestClient, auth: dict[str, str], session: Sess
         choice.id,
         questions[QUESTION_OPEN].id,
     ]
-    assert body["questions"][1]["llm_score"] == 80.0
+    assert body["questions"][1]["llm_score"] == 4

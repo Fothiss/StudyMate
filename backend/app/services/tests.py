@@ -11,7 +11,7 @@ from app.models.question import (
     OpenQuestionRubric,
     Question,
 )
-from app.models.test import Test
+from app.models.test import TEST_ORIGIN_RETAKE, Test
 from app.models.user import User
 from app.repositories.tests import TestRepository
 from app.schemas.quiz import ChoiceQuestionRead, OpenQuestionRead, TestRead
@@ -76,9 +76,10 @@ class TestService:
                 "retake_of": source.id,
                 "question_ids": [question.id for question in selected],
             },
+            origin=TEST_ORIGIN_RETAKE,
         )
         for order_index, question in enumerate(selected):
-            derived.questions.append(_copy_question(question, order_index))
+            derived.questions.append(copy_question(question, order_index))
 
         try:
             self._tests.add(derived)
@@ -103,12 +104,17 @@ def _selected_questions(test: Test, question_ids: list[str]) -> list[Question]:
     return [question for question in test.questions if question.id in requested]
 
 
-def _copy_question(question: Question, order_index: int) -> Question:
-    """Копия вопроса с вариантами и эталоном под новым владельцем."""
+def copy_question(question: Question, order_index: int) -> Question:
+    """Копия вопроса с вариантами и эталоном; корень указывает на исходный.
+
+    Копия копии тоже ссылается на корень: личность вопроса не теряется при
+    многократном повторении.
+    """
     copy = Question(
         type=question.type,
         order_index=order_index,
         text=question.text,
+        root_question_id=question.root_question_id or question.id,
     )
     if question.type == QUESTION_CHOICE:
         for option in question.options:

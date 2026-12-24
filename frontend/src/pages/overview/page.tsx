@@ -1,22 +1,35 @@
 import { FileText, Wand2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { useProfile } from "@/app/shell/profile-context";
 import { MaterialsBlock } from "@/components/materials-block";
 import { ResumeCard } from "@/components/practice/resume-card";
+import { ReviewDue } from "@/components/review/review-due";
 import { RecentAttempts } from "@/components/results/recent-attempts";
-import { describeError, fetchAttempts, fetchMaterials, type Attempt, type Material } from "@/lib/api";
+import {
+  createReviewSession,
+  describeError,
+  fetchAttempts,
+  fetchDueReviews,
+  fetchMaterials,
+  type Attempt,
+  type DueReviewGroup,
+  type Material,
+} from "@/lib/api";
 import type { LoadState } from "@/lib/load-state";
 import {
   clearPractice,
+  createDraft,
   loadPractice,
+  savePractice,
   summarizePractice,
   type PracticeSummary,
 } from "@/lib/practice-storage";
 
 export default function OverviewPage() {
   const profile = useProfile();
+  const navigate = useNavigate();
 
   // Черновик — свойство вкладки, поэтому читается синхронно при монтировании:
   // дашборд не показывает загрузку и не спрашивает сервер о незавершённом тесте.
@@ -34,6 +47,13 @@ export default function OverviewPage() {
   const [attemptsState, setAttemptsState] = useState<LoadState>("loading");
   const [attemptsReload, setAttemptsReload] = useState(0);
 
+  const [dueState, setDueState] = useState<LoadState>("loading");
+  const [dueGroups, setDueGroups] = useState<DueReviewGroup[]>([]);
+  const [dueError, setDueError] = useState<string | null>(null);
+  const [dueReload, setDueReload] = useState(0);
+  const [startingId, setStartingId] = useState<string | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
+
   const retry = useCallback(() => {
     setMaterialsState("loading");
     setMaterialsError(null);
@@ -45,6 +65,42 @@ export default function OverviewPage() {
     setAttemptsError(null);
     setAttemptsReload((value) => value + 1);
   }, []);
+
+  const retryDue = useCallback(() => {
+    setDueState("loading");
+    setDueError(null);
+    setDueReload((value) => value + 1);
+  }, []);
+
+  // Сессия повторения — тот же черновик практики, что и у генерации: тест
+  // приходит с сервера, поэтому генерация не запрашивается.
+  const startReview = useCallback(
+    async (group: DueReviewGroup) => {
+      if (startingId !== null) {
+        return;
+      }
+
+      setStartingId(group.material_id);
+      setStartError(null);
+
+      try {
+        const test = await createReviewSession(group.material_id);
+        savePractice(
+          createDraft(
+            test,
+            { id: group.material_id, title: group.material_title },
+            test.questions.length,
+          ),
+        );
+        navigate("/quiz");
+      } catch (error) {
+        setStartError(describeError(error));
+      } finally {
+        setStartingId(null);
+      }
+    },
+    [navigate, startingId],
+  );
 
   const discardPractice = useCallback(() => {
     clearPractice();
@@ -61,8 +117,9 @@ export default function OverviewPage() {
     (materialId: string) => {
       setMaterials((current) => current.filter((material) => material.id !== materialId));
       retryAttempts();
+      retryDue();
     },
-    [retryAttempts],
+    [retryAttempts, retryDue],
   );
 
   useEffect(() => {
@@ -104,6 +161,26 @@ export default function OverviewPage() {
       cancelled = true;
     };
   }, [attemptsReload]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchDueReviews()
+      .then((list) => {
+        if (cancelled) return;
+        setDueGroups(list);
+        setDueState("ready");
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setDueError(describeError(error));
+        setDueState("error");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [dueReload]);
 
   return (
     <div className="space-y-5">
@@ -153,6 +230,19 @@ export default function OverviewPage() {
           onRetry={retry}
           onUploaded={addMaterial}
           onDeleted={removeMaterial}
+        />
+      </div>
+
+      <div className="rise" style={{ animationDelay: "90ms" }}>
+        <ReviewDue
+          state={dueState}
+          groups={dueGroups}
+          errorMessage={dueError ?? undefined}
+          onRetry={retryDue}
+          draftBlocked={practice !== null}
+          startingId={startingId}
+          startError={startError}
+          onStart={(group) => void startReview(group)}
         />
       </div>
 

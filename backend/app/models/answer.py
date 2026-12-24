@@ -1,8 +1,6 @@
 """Модель ответа пользователя на вопрос попытки."""
 
-from decimal import Decimal
-
-from sqlalchemy import ForeignKey, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, SmallInteger, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, IdCreatedAtMixin
@@ -42,7 +40,7 @@ class Answer(IdCreatedAtMixin, Base):
         nullable=True,
     )
     is_correct_auto: Mapped[bool | None] = mapped_column(nullable=True)
-    llm_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    llm_score: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     llm_feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     attempt: Mapped["Attempt"] = relationship(back_populates="answers")  # noqa: F821

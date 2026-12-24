@@ -22,6 +22,7 @@ from app.schemas.attempt import (
     MaterialMistakesRead,
 )
 from app.services.gigachat import QuizGenerationError
+from app.services.quality import is_mistake
 
 tests_router = APIRouter(prefix="/tests", tags=["attempts"])
 attempts_router = APIRouter(prefix="/attempts", tags=["attempts"])
@@ -145,6 +146,7 @@ def _summary_view(attempt: Attempt) -> AttemptSummaryRead:
         status=attempt.status,
         choice_correct=attempt.choice_correct,
         choice_total=attempt.choice_total,
+        origin=test.origin,
         created_at=attempt.created_at,
         checked_at=attempt.checked_at,
     )
@@ -188,7 +190,7 @@ def _check_view(attempt: Attempt) -> AttemptCheckResponse:
         results.append(
             CheckedOpenAnswer(
                 question_id=question.id,
-                score=float(answer.llm_score or 0),
+                score=answer.llm_score or 0,
                 feedback=answer.llm_feedback or "",
             )
         )
@@ -242,6 +244,7 @@ def _detail_view(attempt: Attempt) -> AttemptDetailRead:
                 is_correct=answer.is_correct_auto if answer is not None else None,
                 llm_score=answer.llm_score if answer is not None else None,
                 llm_feedback=answer.llm_feedback if answer is not None else None,
+                is_mistake=is_mistake(answer) if answer is not None else False,
             )
         )
     return AttemptDetailRead(

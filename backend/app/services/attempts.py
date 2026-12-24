@@ -16,9 +16,8 @@ from app.schemas.attempt import AttemptAnswerInput, MaterialMistakesRead, Mistak
 from app.schemas.quiz_check import OpenAnswer
 from app.services.ai import AIService
 from app.services.open_answers import grade_open_answers
-
-#: Открытый ответ считается ошибкой, если модель оценила его ниже этого балла.
-OPEN_MISTAKE_THRESHOLD = 60
+from app.services.quality import is_mistake
+from app.services.reviews import ReviewService
 
 
 class AttemptService:
@@ -32,10 +31,12 @@ class AttemptService:
         attempts: AttemptRepository,
         tests: TestRepository,
         ai: AIService,
+        reviews: ReviewService,
     ) -> None:
         self._attempts = attempts
         self._tests = tests
         self._ai = ai
+        self._reviews = reviews
 
     def submit(
         self,
@@ -88,6 +89,9 @@ class AttemptService:
 
         try:
             self._attempts.add(attempt)
+            for answer in attempt.answers:
+                if answer.question.type == QUESTION_CHOICE:
+                    self._reviews.record_answer(user.id, answer)
             self._attempts.session.commit()
         except BaseException:
             self._attempts.session.rollback()
@@ -128,6 +132,8 @@ class AttemptService:
         attempt.checked_at = utc_now()
 
         try:
+            for answer in open_answers:
+                self._reviews.record_answer(user.id, answer)
             self._attempts.session.commit()
         except BaseException:
             self._attempts.session.rollback()
@@ -155,13 +161,14 @@ class AttemptService:
         latest: dict[str, Answer] = {}
         failures: dict[str, int] = {}
         for answer in answers:
-            latest.setdefault(answer.question_id, answer)
-            if _is_mistake(answer):
-                failures[answer.question_id] = failures.get(answer.question_id, 0) + 1
+            root_id = _root_question_id(answer.question)
+            latest.setdefault(root_id, answer)
+            if is_mistake(answer):
+                failures[root_id] = failures.get(root_id, 0) + 1
 
         groups: dict[str, MaterialMistakesRead] = {}
-        for question_id, answer in latest.items():
-            if not _is_mistake(answer):
+        for root_id, answer in latest.items():
+            if not is_mistake(answer):
                 continue
             material = answer.question.test.material
             group = groups.get(material.id)
@@ -173,26 +180,18 @@ class AttemptService:
                 )
                 groups[material.id] = group
             group.mistakes.append(
-                _mistake_view(answer, failures.get(question_id, 1))
+                _mistake_view(root_id, answer, failures.get(root_id, 1))
             )
 
         return list(groups.values())
 
 
-def _is_mistake(answer: Answer) -> bool:
-    """Последний ответ на вопрос был неверным.
-
-    Неотвеченный тестовый вопрос уже сохранён как неверный, поэтому попадает
-    сюда. Неоценённый открытый ответ ошибкой не считается: судить не о чем.
-    """
-    if answer.question.type == QUESTION_CHOICE:
-        return answer.is_correct_auto is False
-    if answer.llm_score is None:
-        return False
-    return float(answer.llm_score) < OPEN_MISTAKE_THRESHOLD
+def _root_question_id(question: Question) -> str:
+    """Корневой вопрос — устойчивая личность вопроса и его копий."""
+    return question.root_question_id or question.id
 
 
-def _mistake_view(answer: Answer, wrong_attempts: int) -> MistakeRead:
+def _mistake_view(root_id: str, answer: Answer, wrong_attempts: int) -> MistakeRead:
     """Строка ошибки: данный ответ и правильный вариант либо эталон."""
     question = answer.question
     reference: str | None = None
@@ -222,7 +221,7 @@ def _mistake_view(answer: Answer, wrong_attempts: int) -> MistakeRead:
         reference = question.rubric.reference_answer if question.rubric else None
 
     return MistakeRead(
-        question_id=question.id,
+        question_id=root_id,
         type=question.type,
         text=question.text,
         options=[option.text for option in question.options],

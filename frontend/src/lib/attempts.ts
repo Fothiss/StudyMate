@@ -62,6 +62,11 @@ export function summarizeProgress(attempts: Attempt[]): ProgressEntry[] {
   const groups = new Map<string, Group>();
 
   for (const attempt of attempts) {
+    // Сессия повторения — короткая ежедневная проверка: она не подменяет
+    // последний результат материала, но остаётся в истории попыток.
+    if (attempt.origin === "review") {
+      continue;
+    }
     const group = groups.get(attempt.material_id);
     if (group === undefined) {
       groups.set(attempt.material_id, {
@@ -153,28 +158,21 @@ export function hasUncheckedOpenAnswers(detail: AttemptDetail): boolean {
 }
 
 /**
- * Порог, ниже которого открытый ответ считается ошибкой.
+ * Вопросы попытки, которые провалены.
  *
- * Должен совпадать с `OPEN_MISTAKE_THRESHOLD` на backend: иначе клиент предложит
- * повторить не те вопросы, которые сервер считает ошибками.
- */
-export const OPEN_MISTAKE_THRESHOLD = 60;
-
-/**
- * Вопросы попытки, которые провалены: неверный тестовый ответ или открытый
- * ответ с оценкой ниже порога.
- *
- * Неотвеченный тестовый вопрос уже сохранён как неверный, поэтому попадает в
- * список. Неоценённый открытый ответ ошибкой не считается — судить не о чем.
+ * Порог и правило решения живут на сервере: разбор уже приносит `is_mistake`
+ * для каждого вопроса, поэтому клиент не держит собственный порог оценки и
+ * предлагает повторить ровно то, что сервер считает ошибками.
  */
 export function failedQuestionIds(detail: AttemptDetail): string[] {
   return detail.questions
-    .filter((question) =>
-      question.type === "choice"
-        ? question.is_correct === false
-        : question.llm_score !== null && question.llm_score < OPEN_MISTAKE_THRESHOLD,
-    )
+    .filter((question) => question.is_mistake)
     .map((question) => question.question_id);
+}
+
+/** Сессия повторения: такие попытки помечаются и не входят в сводку прогресса. */
+export function isReviewAttempt(attempt: Attempt): boolean {
+  return attempt.origin === "review";
 }
 
 /**

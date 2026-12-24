@@ -7,7 +7,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import attempts, auth, health, materials, tests, users
+from app.api.routes import attempts, auth, health, materials, reviews, tests, users
 from app.core.config import settings
 from app.services.storage import ensure_storage
 
@@ -37,6 +37,7 @@ app.include_router(tests.router)
 app.include_router(attempts.tests_router)
 app.include_router(attempts.attempts_router)
 app.include_router(attempts.review_router)
+app.include_router(reviews.router)
 
 
 if __name__ == "__main__":
